@@ -1,6 +1,6 @@
 {
   "name": "yingxiang-studio",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "private": true,
   "description": "映想：中文 AI 图像创作工作室，第一版为明确标注的示例体验。",
   "type": "module",

@@ -65,7 +65,7 @@ $('#app').innerHTML = `
     <div class="sidebar-bottom">
       <div class="sidebar-note">想象力，<br>是你的超能力。<span>MAKE SOMETHING YOURS.</span><i>✳</i></div>
       <button class="nav-item" data-action="help" aria-label="使用指南" title="使用指南">${icon('help')}<span>使用指南</span>${icon('diagonal')}</button>
-      <div class="sidebar-footer"><span>映想 v0.1</span><span>用灵感创造</span></div>
+      <div class="sidebar-footer"><span>映想 v0.01</span><span>用灵感创造</span></div>
     </div>
   </aside>
   <div class="app-body">
