@@ -1,0 +1,14 @@
+{
+  "name": "yingxiang-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "映想：中文 AI 图像创作工作室，第一版为明确标注的示例体验。",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "check": "node --check dist/app.mjs && node --check dist/lib/generation.mjs && node --check dist/lib/storage.mjs && node --check scripts/serve.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -1,0 +1,27 @@
+{
+  "tool": "image_gen built-in",
+  "date": "2026-10-28",
+  "usage": "预先制作的网站示例作品；不是访客输入提示词后的实时生成结果。",
+  "assets": [
+    {
+      "name": "forest",
+      "prompt": "Use case: stylized-concept. Asset type: artwork sample for a premium AI image creation website. Create one vertical 3:4 image: a small glass and weathered timber cabin suspended among giant mossy trees in an emerald misty forest, an elegant narrow suspended walkway, soft morning shafts of sunlight, calm cinematic atmosphere, meticulous photorealistic architectural visualization, rich tactile moss and wood, premium editorial composition. No text, no logos, no watermark, no interface. One single coherent image.",
+      "path": "dist/assets/forest.png"
+    },
+    {
+      "name": "architecture",
+      "prompt": "Use case: stylized-concept. Asset type: artwork sample for a premium AI image creation website. Create one vertical 4:5 image: monumental coral-orange sculptural architecture with a tall circular portal and white stairs next to a tranquil turquoise Mediterranean sea, a tiny cypress tree, pure bright blue sky, warm summer sunlight, sophisticated architectural photography, subtle fine film grain, clean geometric composition, vivid colors but tasteful. No text, no logos, no watermark, no interface. One single coherent image.",
+      "path": "dist/assets/architecture.png"
+    },
+    {
+      "name": "jellyfish",
+      "prompt": "Use case: stylized-concept. Asset type: artwork sample for a premium AI image creation website. Create one vertical 3:4 image: an ethereal translucent opalescent jellyfish glowing in an inky blue deep sea, delicate long flowing tentacles, electric cyan and hints of peach pink light, tiny drifting bioluminescent particles, poetic dreamlike fine-art underwater photography, exquisitely detailed, elegant composition with the jellyfish in the upper center. No text, no logos, no watermark, no interface. One single coherent image.",
+      "path": "dist/assets/jellyfish.png"
+    },
+    {
+      "name": "astronaut",
+      "prompt": "Use case: illustration-story. Asset type: artwork sample for a premium AI image creation website. Create one vertical 4:5 image: a lone astronaut in a slightly oversized ivory spacesuit standing in a rolling meadow of tiny yellow and white daisies on a little imaginary planet, huge peach and pale yellow sunset sky and a distant Saturn-like planet, tranquil playful retro-futuristic editorial illustration, soft painterly gouache textures, charming fine details, visually sophisticated, warm coral and butter yellow palette. No text, no logos, no watermark, no interface. One single coherent image.",
+      "path": "dist/assets/astronaut.png"
+    }
+  ]
+}
