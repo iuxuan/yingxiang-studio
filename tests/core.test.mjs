@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateRequest, generateDemo } from '../dist/lib/generation.mjs';
-import { loadWorkspace, saveWorkspace } from '../dist/lib/storage.mjs';
-import { filterArtworks } from '../dist/lib/data.mjs';
+import { validateRequest, generateDemo } from '../src/lib/generation.mjs';
+import { loadWorkspace, saveWorkspace } from '../src/lib/storage.mjs';
+import { filterArtworks } from '../src/lib/data.mjs';
 
 const request = { prompt: '森林里的小屋', style: 'photo', ratio: '3:4', count: 2 };
 const memory = () => { let value = null; return { getItem: () => value, setItem: (_, next) => { value = next; } }; };
