@@ -1,0 +1,3261 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "映想漫画 Java 核心 API（设计草案）",
+    "version": "0.1.0-design",
+    "description": "尚未实现的核心契约，供 Vue 与 Java 工程开发对齐；不是线上可用接口，也不代表软件发行版本。所有资源均按服务端身份校验归属。"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "规划为同源 /api；当前静态示例站没有这些接口。"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Projects"
+    },
+    {
+      "name": "Characters"
+    },
+    {
+      "name": "Storyboards"
+    },
+    {
+      "name": "Generation"
+    },
+    {
+      "name": "Exports"
+    },
+    {
+      "name": "Assets"
+    }
+  ],
+  "security": [
+    {
+      "sessionCookie": []
+    }
+  ],
+  "paths": {
+    "/api/projects": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "分页读取自己的项目",
+        "tags": [
+          "Projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createProject",
+        "summary": "新建单章漫画项目",
+        "tags": [
+          "Projects"
+        ],
+        "responses": {
+          "201": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}": {
+      "get": {
+        "operationId": "getProject",
+        "summary": "读取自己的项目",
+        "tags": [
+          "Projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patchProject",
+        "summary": "修改项目标题或故事说明",
+        "tags": [
+          "Projects"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/characters": {
+      "post": {
+        "operationId": "createCharacter",
+        "summary": "新建项目角色",
+        "tags": [
+          "Characters"
+        ],
+        "responses": {
+          "201": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Character"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CharacterCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{characterId}/versions": {
+      "post": {
+        "operationId": "createCharacterVersion",
+        "summary": "创建不可变角色设定版本",
+        "tags": [
+          "Characters"
+        ],
+        "responses": {
+          "201": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/characterId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CharacterVersionCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{characterId}/approved-version": {
+      "put": {
+        "operationId": "approveCharacterVersion",
+        "summary": "确认所用角色版本",
+        "tags": [
+          "Characters"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Character"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/characterId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CharacterApproval"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/storyboard-jobs": {
+      "post": {
+        "operationId": "createStoryboardJob",
+        "summary": "生成 8 格分镜草稿任务",
+        "tags": [
+          "Storyboards"
+        ],
+        "responses": {
+          "202": {
+            "description": "已持久化接收任务，尚未保证第三方开始执行",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoryboardJobCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/storyboard-imports": {
+      "post": {
+        "operationId": "importStoryboardDraft",
+        "summary": "明确采用规划草稿为当前分镜",
+        "tags": [
+          "Storyboards"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoryboardImport"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/panels": {
+      "get": {
+        "operationId": "listPanels",
+        "summary": "批量读取分镜卡片",
+        "tags": [
+          "Storyboards"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          }
+        ]
+      }
+    },
+    "/api/panels/{panelId}": {
+      "patch": {
+        "operationId": "patchPanel",
+        "summary": "修改镜头与绘图内容",
+        "tags": [
+          "Storyboards"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Panel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/panelId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/panels/{panelId}/dialogues": {
+      "put": {
+        "operationId": "replaceDialogues",
+        "summary": "替换对白及气泡，独立于绘图修订",
+        "tags": [
+          "Storyboards"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DialogueList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/panelId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DialogueReplace"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/panel-order": {
+      "put": {
+        "operationId": "reorderPanels",
+        "summary": "事务内调整格序",
+        "tags": [
+          "Storyboards"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelOrder"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/storyboard-approvals": {
+      "post": {
+        "operationId": "approveStoryboard",
+        "summary": "确认 8 格分镜与绘图输入版本",
+        "tags": [
+          "Storyboards"
+        ],
+        "responses": {
+          "201": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryboardApproval"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoryboardApprovalCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/panels/{panelId}/generation-jobs": {
+      "post": {
+        "operationId": "createPanelRenderJob",
+        "summary": "提交一格真实绘制任务",
+        "tags": [
+          "Generation"
+        ],
+        "responses": {
+          "202": {
+            "description": "已持久化接收任务，尚未保证第三方开始执行",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/panelId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelGenerationCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/jobs": {
+      "get": {
+        "operationId": "listProjectJobs",
+        "summary": "批量查询项目最近任务",
+        "tags": [
+          "Generation"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ]
+      }
+    },
+    "/api/jobs/{jobId}": {
+      "get": {
+        "operationId": "getJob",
+        "summary": "查询任务状态",
+        "tags": [
+          "Generation"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/jobId"
+          }
+        ]
+      }
+    },
+    "/api/jobs/{jobId}/cancel": {
+      "post": {
+        "operationId": "requestCancelJob",
+        "summary": "请求取消，保留供应商状态区别",
+        "tags": [
+          "Generation"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/jobId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ]
+      }
+    },
+    "/api/panels/{panelId}/adoptions": {
+      "post": {
+        "operationId": "adoptCandidate",
+        "summary": "显式采用与当前绘图版本一致的候选",
+        "tags": [
+          "Generation"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Panel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/panelId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptionCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/exports": {
+      "post": {
+        "operationId": "createExportJob",
+        "summary": "按采用稿与对白快照导出",
+        "tags": [
+          "Exports"
+        ],
+        "responses": {
+          "202": {
+            "description": "已持久化接收任务，尚未保证第三方开始执行",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/uploads": {
+      "post": {
+        "operationId": "createUploadTicket",
+        "summary": "创建私有参考照片上传凭证",
+        "tags": [
+          "Assets"
+        ],
+        "responses": {
+          "201": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTicket"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{assetId}/complete": {
+      "post": {
+        "operationId": "completeUpload",
+        "summary": "进入服务端检查，尚不可直接作为参考",
+        "tags": [
+          "Assets"
+        ],
+        "responses": {
+          "202": {
+            "description": "已持久化接收任务，尚未保证第三方开始执行",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/assetId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ]
+      }
+    },
+    "/api/assets/{assetId}": {
+      "get": {
+        "operationId": "getAsset",
+        "summary": "读取状态与短时授权访问地址",
+        "tags": [
+          "Assets"
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/assetId"
+          }
+        ]
+      }
+    },
+    "/api/projects/{projectId}/render-settings": {
+      "put": {
+        "operationId": "replaceRenderSettings",
+        "summary": "修改表现设置并推进绘图设置修订",
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderSettingsReplace"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/layout": {
+      "get": {
+        "operationId": "getLayout",
+        "summary": "读取漫画布局文档",
+        "tags": [
+          "Storyboards"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Layout"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceLayout",
+        "summary": "保存布局，不发起图像调用",
+        "tags": [
+          "Storyboards"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/projectId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Layout"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutReplace"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/panels/{panelId}/candidates": {
+      "get": {
+        "operationId": "listCandidates",
+        "summary": "查询当前及历史候选",
+        "tags": [
+          "Generation"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/panelId"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidatePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "YINGXIANG_SESSION",
+        "description": "规划的 HttpOnly/Secure 会话 Cookie，由 Spring Security 登录流程签发；不会从请求体接受 ownerId。"
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "errorCode": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "traceId": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "currentRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "retryAfterSeconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "errorCode",
+          "traceId"
+        ]
+      },
+      "RenderSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "stylePreset": {
+            "type": "string",
+            "enum": [
+              "CN_COLOR_CLEARLINE",
+              "KR_COLOR_WEBTOON",
+              "JP_MONO_TONE"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "VERTICAL_STRIP",
+              "PAGED"
+            ]
+          },
+          "readingDirection": {
+            "type": "string",
+            "enum": [
+              "TOP_TO_BOTTOM",
+              "LEFT_TO_RIGHT",
+              "RIGHT_TO_LEFT"
+            ]
+          },
+          "dialogueLanguage": {
+            "type": "string",
+            "enum": [
+              "zh-CN"
+            ]
+          }
+        },
+        "required": [
+          "stylePreset",
+          "format",
+          "readingDirection",
+          "dialogueLanguage"
+        ],
+        "description": "视觉、布局与语言独立保存。首条真实链路只验收一套预设，其余通过各自实测后开放。"
+      },
+      "ProjectCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "storyBrief": {
+            "type": "string",
+            "maxLength": 3000
+          },
+          "renderSettings": {
+            "$ref": "#/components/schemas/RenderSettings"
+          }
+        },
+        "required": [
+          "title",
+          "renderSettings"
+        ]
+      },
+      "ProjectPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "storyBrief": {
+            "type": "string",
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "Project": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "storyBrief": {
+            "type": "string",
+            "maxLength": 3000
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "structureRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "renderSettingsRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "renderSettings": {
+            "$ref": "#/components/schemas/RenderSettings"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "layoutRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "version",
+          "structureRevision",
+          "renderSettingsRevision",
+          "renderSettings",
+          "createdAt",
+          "updatedAt",
+          "layoutRevision"
+        ]
+      },
+      "ProjectPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "CharacterCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "roleDescription": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "Character": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "approvedVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "version",
+          "approvedVersionId"
+        ]
+      },
+      "CharacterVersionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "appearanceDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500
+          },
+          "distinctiveTraits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 10,
+            "minItems": 1
+          },
+          "costumeDescription": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "referenceAssetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 6
+          }
+        },
+        "required": [
+          "appearanceDescription",
+          "distinctiveTraits",
+          "costumeDescription",
+          "referenceAssetIds"
+        ]
+      },
+      "CharacterVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "appearanceDescription": {
+            "type": "string",
+            "maxLength": 1500
+          },
+          "distinctiveTraits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 10
+          },
+          "costumeDescription": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "referenceAssetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 6
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "characterId",
+          "appearanceDescription",
+          "distinctiveTraits",
+          "costumeDescription",
+          "referenceAssetIds",
+          "createdAt"
+        ]
+      },
+      "CharacterApproval": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedCharacterVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "characterVersionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "expectedCharacterVersion",
+          "characterVersionId"
+        ]
+      },
+      "CastEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "characterVersionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "characterId",
+          "characterVersionId"
+        ]
+      },
+      "PanelPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "narrativePurpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "sceneDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "shotSize": {
+            "type": "string",
+            "enum": [
+              "ESTABLISHING",
+              "WIDE",
+              "MEDIUM",
+              "CLOSE_UP",
+              "EXTREME_CLOSE_UP"
+            ]
+          },
+          "cameraAngle": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "primaryAction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "emotion": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "cast": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CastEntry"
+            },
+            "maxItems": 2,
+            "minItems": 1
+          },
+          "continuityNotes": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "sceneKey": {
+            "type": "string",
+            "enum": [
+              "SCENE_1",
+              "SCENE_2"
+            ]
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "Panel": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "renderRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "dialogueRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "narrativePurpose": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "sceneDescription": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "shotSize": {
+            "type": "string",
+            "enum": [
+              "ESTABLISHING",
+              "WIDE",
+              "MEDIUM",
+              "CLOSE_UP",
+              "EXTREME_CLOSE_UP"
+            ]
+          },
+          "cameraAngle": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "primaryAction": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "emotion": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "cast": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CastEntry"
+            },
+            "maxItems": 2
+          },
+          "continuityNotes": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "adoptedCandidateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sceneKey": {
+            "type": "string",
+            "enum": [
+              "SCENE_1",
+              "SCENE_2"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "orderIndex",
+          "version",
+          "renderRevision",
+          "dialogueRevision",
+          "narrativePurpose",
+          "sceneDescription",
+          "shotSize",
+          "primaryAction",
+          "cast",
+          "adoptedCandidateId",
+          "sceneKey"
+        ]
+      },
+      "PanelList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "structureRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Panel"
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "structureRevision",
+          "items"
+        ]
+      },
+      "BubbleBox": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "height": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "description": "相对所属格的归一化位置；服务端另校验 x+width<=1 和 y+height<=1，并要求宽高大于 0。"
+      },
+      "Dialogue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "speakerCharacterId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SPEECH",
+              "THOUGHT",
+              "NARRATION",
+              "SFX"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "readingOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19
+          },
+          "bubble": {
+            "$ref": "#/components/schemas/BubbleBox"
+          }
+        },
+        "required": [
+          "id",
+          "speakerCharacterId",
+          "kind",
+          "text",
+          "readingOrder",
+          "bubble"
+        ]
+      },
+      "DialogueReplace": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedDialogueRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Dialogue"
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "expectedDialogueRevision",
+          "items"
+        ]
+      },
+      "DialogueList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dialogueRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Dialogue"
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "dialogueRevision",
+          "items"
+        ]
+      },
+      "PanelOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedStructureRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "panelIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "expectedStructureRevision",
+          "panelIds"
+        ],
+        "description": "必须恰好包含当前全部格 ID；第一篇允许编辑草稿，确认时必须达到 8 格。"
+      },
+      "PanelRevisionRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "panelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "renderRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "panelId",
+          "renderRevision"
+        ]
+      },
+      "StoryboardApprovalCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedStructureRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expectedRenderSettingsRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "panels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PanelRevisionRef"
+            },
+            "maxItems": 8,
+            "minItems": 8
+          }
+        },
+        "required": [
+          "expectedStructureRevision",
+          "expectedRenderSettingsRevision",
+          "panels"
+        ]
+      },
+      "StoryboardApproval": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "structureRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "renderSettingsRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "panels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PanelRevisionRef"
+            },
+            "maxItems": 8,
+            "minItems": 8
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "structureRevision",
+          "renderSettingsRevision",
+          "panels",
+          "createdAt"
+        ]
+      },
+      "StoryboardJobCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedProjectVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "storyBrief": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          },
+          "characterVersionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 2,
+            "minItems": 1
+          },
+          "panelCount": {
+            "type": "integer",
+            "const": 8
+          }
+        },
+        "required": [
+          "expectedProjectVersion",
+          "storyBrief",
+          "characterVersionIds",
+          "panelCount"
+        ]
+      },
+      "StoryboardImport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sourceJobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedStructureRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "sourceJobId",
+          "expectedStructureRevision"
+        ],
+        "description": "只有已成功且归属当前项目的规划任务能导入；原分镜采用显式替换及历史保留策略。"
+      },
+      "PanelGenerationCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRenderRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expectedRenderSettingsRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "approvalId",
+          "expectedRenderRevision",
+          "expectedRenderSettingsRevision"
+        ]
+      },
+      "JobAccepted": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STORYBOARD",
+              "PANEL_RENDER",
+              "EXPORT"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "WAITING_PROVIDER",
+              "RETRY_WAIT",
+              "NEEDS_RECONCILIATION",
+              "CANCEL_REQUESTED",
+              "SUCCEEDED",
+              "FAILED",
+              "CANCELLED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "createdAt"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "panelId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STORYBOARD",
+              "PANEL_RENDER",
+              "EXPORT"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "WAITING_PROVIDER",
+              "RETRY_WAIT",
+              "NEEDS_RECONCILIATION",
+              "CANCEL_REQUESTED",
+              "SUCCEEDED",
+              "FAILED",
+              "CANCELLED"
+            ]
+          },
+          "attemptCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resultCandidateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "resultAssetId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "failureCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelRequested": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "panelId",
+          "kind",
+          "status",
+          "attemptCount",
+          "createdAt",
+          "updatedAt",
+          "resultCandidateId",
+          "resultAssetId",
+          "failureCode",
+          "cancelRequested"
+        ]
+      },
+      "JobList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CancelResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "WAITING_PROVIDER",
+              "RETRY_WAIT",
+              "NEEDS_RECONCILIATION",
+              "CANCEL_REQUESTED",
+              "SUCCEEDED",
+              "FAILED",
+              "CANCELLED"
+            ]
+          },
+          "cancelRequested": {
+            "type": "boolean"
+          },
+          "providerCancellationConfirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "cancelRequested",
+          "providerCancellationConfirmed"
+        ],
+        "description": "取消请求被接受不代表第三方真正停止或不会收费；已完成任务返回当前状态。"
+      },
+      "AdoptionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedPanelVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "candidateId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "expectedPanelVersion",
+          "candidateId"
+        ]
+      },
+      "ExportCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedStructureRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expectedLayoutRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "LONG_STRIP_PNG",
+              "PAGED_PNG",
+              "PDF"
+            ]
+          }
+        },
+        "required": [
+          "expectedStructureRevision",
+          "expectedLayoutRevision",
+          "format"
+        ],
+        "description": "首个验收格式为 LONG_STRIP_PNG；其他格式未开放时返回 422 FORMAT_NOT_ENABLED。导出保存已采用图片及对白/布局的完整快照。"
+      },
+      "UploadCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "CHARACTER_REFERENCE"
+            ]
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "byteSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20971520
+          }
+        },
+        "required": [
+          "projectId",
+          "purpose",
+          "contentType",
+          "byteSize"
+        ]
+      },
+      "UploadTicket": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "uploadUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requiredHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "assetId",
+          "uploadUrl",
+          "expiresAt",
+          "requiredHeaders"
+        ]
+      },
+      "Asset": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UPLOADING",
+              "VERIFYING",
+              "READY",
+              "REJECTED",
+              "DELETING"
+            ]
+          },
+          "downloadUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "downloadUrl",
+          "expiresAt"
+        ]
+      },
+      "RenderSettingsReplace": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedRenderSettingsRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RenderSettings"
+          }
+        },
+        "required": [
+          "expectedRenderSettingsRevision",
+          "settings"
+        ]
+      },
+      "CanvasPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 320,
+            "maximum": 4096
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 320,
+            "maximum": 8192
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ]
+      },
+      "PanelPlacement": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "panelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pageIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          },
+          "box": {
+            "$ref": "#/components/schemas/BubbleBox"
+          }
+        },
+        "required": [
+          "panelId",
+          "pageIndex",
+          "box"
+        ]
+      },
+      "LayoutReplace": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedLayoutRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pages": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/CanvasPage"
+            }
+          },
+          "placements": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/PanelPlacement"
+            }
+          }
+        },
+        "required": [
+          "expectedLayoutRevision",
+          "pages",
+          "placements"
+        ]
+      },
+      "Layout": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pages": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/CanvasPage"
+            }
+          },
+          "placements": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/PanelPlacement"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "pages",
+          "placements"
+        ]
+      },
+      "Candidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "panelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceRenderRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sourceRenderSettingsRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "isCurrentInput": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "panelId",
+          "jobId",
+          "assetId",
+          "sourceRenderRevision",
+          "sourceRenderSettingsRevision",
+          "isCurrentInput",
+          "createdAt"
+        ]
+      },
+      "CandidatePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "同一用户/路由下重放相同业务请求；相同键不同请求返回 409。",
+        "schema": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        }
+      },
+      "CsrfToken": {
+        "name": "X-XSRF-TOKEN",
+        "in": "header",
+        "required": true,
+        "description": "基于会话 Cookie 的写入请求需携带 CSRF token；登录与 token 引导流程另行实现。",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "projectId": {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "characterId": {
+        "name": "characterId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "panelId": {
+        "name": "panelId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "jobId": {
+        "name": "jobId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "assetId": {
+        "name": "assetId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "responses": {
+      "400": {
+        "description": "请求格式错误",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "401": {
+        "description": "未登录",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "403": {
+        "description": "CSRF 校验失败或动作不允许",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "404": {
+        "description": "资源不存在或不属于当前用户",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "409": {
+        "description": "版本、幂等键或任务状态冲突",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "422": {
+        "description": "业务校验失败",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "429": {
+        "description": "用户限流或额度限制",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "建议等待秒数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "503": {
+        "description": "系统暂时无法接单",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "建议等待秒数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

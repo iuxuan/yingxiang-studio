@@ -1,0 +1,481 @@
+{
+  "purpose": "DESIGN_FIXTURE_NO_GENERATED_IMAGES",
+  "description": "原创数据样例，非真实 API 响应或已绘制漫画。所有 ID 和时间均为设计占位；没有人物照片或模型图片。",
+  "project": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "title": "我与猫的加班之夜",
+    "storyBrief": "疲惫回家后，我的猫用一场小小颁奖给了我意外的安慰。",
+    "version": 1,
+    "structureRevision": 1,
+    "renderSettingsRevision": 1,
+    "layoutRevision": 1,
+    "renderSettings": {
+      "stylePreset": "CN_COLOR_CLEARLINE",
+      "format": "VERTICAL_STRIP",
+      "readingDirection": "TOP_TO_BOTTOM",
+      "dialogueLanguage": "zh-CN"
+    },
+    "createdAt": "2026-10-31T10:00:00Z",
+    "updatedAt": "2026-10-31T10:00:00Z"
+  },
+  "characters": [
+    {
+      "profile": {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "name": "阿青",
+        "version": 1,
+        "approvedVersionId": "00000000-0000-4000-8000-000000000011"
+      },
+      "approvedVersion": {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "characterId": "00000000-0000-4000-8000-000000000010",
+        "appearanceDescription": "短黑发、戴圆眼镜的上班族",
+        "distinctiveTraits": [
+          "圆眼镜",
+          "短黑发",
+          "绿色外套"
+        ],
+        "costumeDescription": "绿色外套、深色长裤",
+        "referenceAssetIds": [],
+        "createdAt": "2026-10-31T10:00:00Z"
+      }
+    },
+    {
+      "profile": {
+        "id": "00000000-0000-4000-8000-000000000020",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "name": "橘子",
+        "version": 1,
+        "approvedVersionId": "00000000-0000-4000-8000-000000000021"
+      },
+      "approvedVersion": {
+        "id": "00000000-0000-4000-8000-000000000021",
+        "characterId": "00000000-0000-4000-8000-000000000020",
+        "appearanceDescription": "左耳有小缺口的橘猫",
+        "distinctiveTraits": [
+          "橘色条纹",
+          "左耳小缺口"
+        ],
+        "costumeDescription": "不穿服装",
+        "referenceAssetIds": [],
+        "createdAt": "2026-10-31T10:00:00Z"
+      }
+    }
+  ],
+  "panels": [
+    {
+      "id": "00000000-0000-4000-8000-000000000100",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "orderIndex": 0,
+      "version": 1,
+      "renderRevision": 1,
+      "dialogueRevision": 1,
+      "narrativePurpose": "交代疲惫归家",
+      "sceneDescription": "玄关，鞋架在门边",
+      "shotSize": "ESTABLISHING",
+      "cameraAngle": "室内平视门口",
+      "primaryAction": "阿青推开房门",
+      "emotion": "疲惫",
+      "cast": [
+        {
+          "characterId": "00000000-0000-4000-8000-000000000010",
+          "characterVersionId": "00000000-0000-4000-8000-000000000011"
+        }
+      ],
+      "continuityNotes": "门与鞋架位置固定，绿色外套不变",
+      "adoptedCandidateId": null,
+      "sceneKey": "SCENE_1"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "orderIndex": 1,
+      "version": 1,
+      "renderRevision": 1,
+      "dialogueRevision": 1,
+      "narrativePurpose": "建立意外期待",
+      "sceneDescription": "客厅入口，与玄关相接",
+      "shotSize": "MEDIUM",
+      "cameraAngle": "阿青视角看向客厅",
+      "primaryAction": "橘猫端坐在客厅入口",
+      "emotion": "期待",
+      "cast": [
+        {
+          "characterId": "00000000-0000-4000-8000-000000000010",
+          "characterVersionId": "00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "characterId": "00000000-0000-4000-8000-000000000020",
+          "characterVersionId": "00000000-0000-4000-8000-000000000021"
+        }
+      ],
+      "continuityNotes": "人物相互对视，橘猫左耳缺口保留",
+      "adoptedCandidateId": null,
+      "sceneKey": "SCENE_2"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "orderIndex": 2,
+      "version": 1,
+      "renderRevision": 1,
+      "dialogueRevision": 1,
+      "narrativePurpose": "引导注意纸条",
+      "sceneDescription": "客厅入口，猫爪旁的纸条",
+      "shotSize": "EXTREME_CLOSE_UP",
+      "cameraAngle": "俯视猫爪和纸条",
+      "primaryAction": "猫爪按住一张纸",
+      "emotion": "郑重",
+      "cast": [
+        {
+          "characterId": "00000000-0000-4000-8000-000000000020",
+          "characterVersionId": "00000000-0000-4000-8000-000000000021"
+        }
+      ],
+      "continuityNotes": "纸条文字由应用文字层呈现",
+      "adoptedCandidateId": null,
+      "sceneKey": "SCENE_2"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000103",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "orderIndex": 3,
+      "version": 1,
+      "renderRevision": 1,
+      "dialogueRevision": 1,
+      "narrativePurpose": "延迟揭示",
+      "sceneDescription": "客厅沙发，同一茶几在前",
+      "shotSize": "MEDIUM",
+      "cameraAngle": "侧面平视",
+      "primaryAction": "阿青坐到沙发上",
+      "emotion": "疑惑",
+      "cast": [
+        {
+          "characterId": "00000000-0000-4000-8000-000000000010",
+          "characterVersionId": "00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "characterId": "00000000-0000-4000-8000-000000000020",
+          "characterVersionId": "00000000-0000-4000-8000-000000000021"
+        }
+      ],
+      "continuityNotes": "交代从玄关进入客厅，不突然换场",
+      "adoptedCandidateId": null,
+      "sceneKey": "SCENE_2"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000104",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "orderIndex": 4,
+      "version": 1,
+      "renderRevision": 1,
+      "dialogueRevision": 1,
+      "narrativePurpose": "反转揭示",
+      "sceneDescription": "客厅，沙发前",
+      "shotSize": "CLOSE_UP",
+      "cameraAngle": "正面略低视角",
+      "primaryAction": "橘猫举起纸制奖牌",
+      "emotion": "得意",
+      "cast": [
+        {
+          "characterId": "00000000-0000-4000-8000-000000000020",
+          "characterVersionId": "00000000-0000-4000-8000-000000000021"
+        }
+      ],
+      "continuityNotes": "奖牌在猫爪中，耳朵特征一致",
+      "adoptedCandidateId": null,
+      "sceneKey": "SCENE_2"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000105",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "orderIndex": 5,
+      "version": 1,
+      "renderRevision": 1,
+      "dialogueRevision": 1,
+      "narrativePurpose": "呈现情绪变化",
+      "sceneDescription": "客厅沙发上",
+      "shotSize": "CLOSE_UP",
+      "cameraAngle": "平视脸部",
+      "primaryAction": "阿青露出笑容",
+      "emotion": "被理解的温暖",
+      "cast": [
+        {
+          "characterId": "00000000-0000-4000-8000-000000000010",
+          "characterVersionId": "00000000-0000-4000-8000-000000000011"
+        }
+      ],
+      "continuityNotes": "眼镜与发型不变，避免把角色换脸",
+      "adoptedCandidateId": null,
+      "sceneKey": "SCENE_2"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000106",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "orderIndex": 6,
+      "version": 1,
+      "renderRevision": 1,
+      "dialogueRevision": 1,
+      "narrativePurpose": "关系回报",
+      "sceneDescription": "客厅沙发边",
+      "shotSize": "MEDIUM",
+      "cameraAngle": "双人侧面平视",
+      "primaryAction": "阿青伸手摸橘猫的头",
+      "emotion": "放松",
+      "cast": [
+        {
+          "characterId": "00000000-0000-4000-8000-000000000010",
+          "characterVersionId": "00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "characterId": "00000000-0000-4000-8000-000000000020",
+          "characterVersionId": "00000000-0000-4000-8000-000000000021"
+        }
+      ],
+      "continuityNotes": "手和猫的位置承接上格空间",
+      "adoptedCandidateId": null,
+      "sceneKey": "SCENE_2"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000107",
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "orderIndex": 7,
+      "version": 1,
+      "renderRevision": 1,
+      "dialogueRevision": 1,
+      "narrativePurpose": "温暖落点",
+      "sceneDescription": "客厅沙发，柔和灯光",
+      "shotSize": "WIDE",
+      "cameraAngle": "稍远平视",
+      "primaryAction": "阿青与橘猫并坐",
+      "emotion": "安心",
+      "cast": [
+        {
+          "characterId": "00000000-0000-4000-8000-000000000010",
+          "characterVersionId": "00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "characterId": "00000000-0000-4000-8000-000000000020",
+          "characterVersionId": "00000000-0000-4000-8000-000000000021"
+        }
+      ],
+      "continuityNotes": "同一沙发、服装和猫的辨识特征",
+      "adoptedCandidateId": null,
+      "sceneKey": "SCENE_2"
+    }
+  ],
+  "dialoguesByPanel": {
+    "00000000-0000-4000-8000-000000000100": [
+      {
+        "id": "00000000-0000-4000-8000-000000000200",
+        "speakerCharacterId": null,
+        "kind": "NARRATION",
+        "text": "又是加班的一天。",
+        "readingOrder": 0,
+        "bubble": {
+          "x": 0.05,
+          "y": 0.04,
+          "width": 0.6,
+          "height": 0.15
+        }
+      }
+    ],
+    "00000000-0000-4000-8000-000000000101": [
+      {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "speakerCharacterId": "00000000-0000-4000-8000-000000000010",
+        "kind": "SPEECH",
+        "text": "你还没睡？",
+        "readingOrder": 0,
+        "bubble": {
+          "x": 0.05,
+          "y": 0.04,
+          "width": 0.6,
+          "height": 0.15
+        }
+      }
+    ],
+    "00000000-0000-4000-8000-000000000102": [
+      {
+        "id": "00000000-0000-4000-8000-000000000202",
+        "speakerCharacterId": null,
+        "kind": "SFX",
+        "text": "请坐",
+        "readingOrder": 0,
+        "bubble": {
+          "x": 0.05,
+          "y": 0.04,
+          "width": 0.6,
+          "height": 0.15
+        }
+      }
+    ],
+    "00000000-0000-4000-8000-000000000103": [
+      {
+        "id": "00000000-0000-4000-8000-000000000203",
+        "speakerCharacterId": "00000000-0000-4000-8000-000000000010",
+        "kind": "SPEECH",
+        "text": "今天怎么这么正式？",
+        "readingOrder": 0,
+        "bubble": {
+          "x": 0.05,
+          "y": 0.04,
+          "width": 0.6,
+          "height": 0.15
+        }
+      }
+    ],
+    "00000000-0000-4000-8000-000000000104": [
+      {
+        "id": "00000000-0000-4000-8000-000000000204",
+        "speakerCharacterId": "00000000-0000-4000-8000-000000000020",
+        "kind": "SPEECH",
+        "text": "本月最佳铲屎官！",
+        "readingOrder": 0,
+        "bubble": {
+          "x": 0.05,
+          "y": 0.04,
+          "width": 0.6,
+          "height": 0.15
+        }
+      }
+    ],
+    "00000000-0000-4000-8000-000000000105": [
+      {
+        "id": "00000000-0000-4000-8000-000000000205",
+        "speakerCharacterId": "00000000-0000-4000-8000-000000000010",
+        "kind": "SPEECH",
+        "text": "原来还有人记得我。",
+        "readingOrder": 0,
+        "bubble": {
+          "x": 0.05,
+          "y": 0.04,
+          "width": 0.6,
+          "height": 0.15
+        }
+      }
+    ],
+    "00000000-0000-4000-8000-000000000106": [
+      {
+        "id": "00000000-0000-4000-8000-000000000206",
+        "speakerCharacterId": "00000000-0000-4000-8000-000000000020",
+        "kind": "SPEECH",
+        "text": "奖励是今晚加餐。",
+        "readingOrder": 0,
+        "bubble": {
+          "x": 0.05,
+          "y": 0.04,
+          "width": 0.6,
+          "height": 0.15
+        }
+      }
+    ],
+    "00000000-0000-4000-8000-000000000107": [
+      {
+        "id": "00000000-0000-4000-8000-000000000207",
+        "speakerCharacterId": null,
+        "kind": "NARRATION",
+        "text": "今天，也算被好好接住了。",
+        "readingOrder": 0,
+        "bubble": {
+          "x": 0.05,
+          "y": 0.04,
+          "width": 0.6,
+          "height": 0.15
+        }
+      }
+    ]
+  },
+  "layout": {
+    "revision": 1,
+    "pages": [
+      {
+        "width": 1080,
+        "height": 7680
+      }
+    ],
+    "placements": [
+      {
+        "panelId": "00000000-0000-4000-8000-000000000100",
+        "pageIndex": 0,
+        "box": {
+          "x": 0,
+          "y": 0.0,
+          "width": 1,
+          "height": 0.125
+        }
+      },
+      {
+        "panelId": "00000000-0000-4000-8000-000000000101",
+        "pageIndex": 0,
+        "box": {
+          "x": 0,
+          "y": 0.125,
+          "width": 1,
+          "height": 0.125
+        }
+      },
+      {
+        "panelId": "00000000-0000-4000-8000-000000000102",
+        "pageIndex": 0,
+        "box": {
+          "x": 0,
+          "y": 0.25,
+          "width": 1,
+          "height": 0.125
+        }
+      },
+      {
+        "panelId": "00000000-0000-4000-8000-000000000103",
+        "pageIndex": 0,
+        "box": {
+          "x": 0,
+          "y": 0.375,
+          "width": 1,
+          "height": 0.125
+        }
+      },
+      {
+        "panelId": "00000000-0000-4000-8000-000000000104",
+        "pageIndex": 0,
+        "box": {
+          "x": 0,
+          "y": 0.5,
+          "width": 1,
+          "height": 0.125
+        }
+      },
+      {
+        "panelId": "00000000-0000-4000-8000-000000000105",
+        "pageIndex": 0,
+        "box": {
+          "x": 0,
+          "y": 0.625,
+          "width": 1,
+          "height": 0.125
+        }
+      },
+      {
+        "panelId": "00000000-0000-4000-8000-000000000106",
+        "pageIndex": 0,
+        "box": {
+          "x": 0,
+          "y": 0.75,
+          "width": 1,
+          "height": 0.125
+        }
+      },
+      {
+        "panelId": "00000000-0000-4000-8000-000000000107",
+        "pageIndex": 0,
+        "box": {
+          "x": 0,
+          "y": 0.875,
+          "width": 1,
+          "height": 0.125
+        }
+      }
+    ]
+  }
+}
