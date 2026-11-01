@@ -1,5 +1,5 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
-import { createSampleDraft, loadDraft, movePanel, saveDraft, storyWarnings, type ComicDraft, type Panel, type Step } from './draft.ts';
+import { accountDraftStorage, createSampleDraft, loadDraft, movePanel, saveDraft, storyWarnings, type ComicDraft, type DraftStorage, type Panel, type Step } from './draft.ts';
 
 export const workflow = [
   { id: 'story' as Step, name: '构思与大纲', icon: 'note' },
@@ -22,12 +22,13 @@ function prepare(draft: ComicDraft) {
   return draft;
 }
 
-export function useComicWorkspace() {
-  let storage: Storage | null = null;
-  try { storage = window.localStorage; } catch { /* Keep editing available without persistence. */ }
+export function useComicWorkspace(accountId?: string) {
+  let storage: DraftStorage | null = null;
+  try { storage = accountDraftStorage(window.localStorage, accountId); } catch { /* Keep editing available without persistence. */ }
   let loaded = loadDraft(storage), baseline = loaded.raw;
   let replaceApproved = loaded.status !== 'invalid';
-  let active = true, touched = false;
+  let active = true;
+  const touched = ref(false);
   onActivated(() => { active = true; }); onDeactivated(() => { active = false; });
   const draft = ref(prepare(loaded.draft));
   const dirty = ref(loaded.status !== 'loaded');
@@ -46,14 +47,15 @@ export function useComicWorkspace() {
   const step = ref<Step>(readStep());
   const current = computed(() => workflow.find(item => item.id === step.value)!);
   const currentIndex = computed(() => workflow.findIndex(item => item.id === step.value));
-  watch(draft, () => { dirty.value = true; touched = true; message.value = ''; }, { deep: true, flush: 'sync' });
+  const unsavedEdits = computed(() => dirty.value && touched.value);
+  watch(draft, () => { dirty.value = true; touched.value = true; message.value = ''; }, { deep: true, flush: 'sync' });
   function navigate(next: Step) { step.value = next; location.hash = `comic/${next}`; }
   function syncRoute() { step.value = readStep(); }
   function save() {
     if (!replaceApproved) { ask('replace'); return; }
     const result = saveDraft(storage, draft.value, baseline);
     if (result.status === 'saved') {
-      draft.value = result.draft; baseline = result.raw; dirty.value = false; touched = false;
+      draft.value = result.draft; baseline = result.raw; dirty.value = false; touched.value = false;
       storageWarning.value = ''; message.value = '草稿已保存到当前浏览器。';
     } else storageWarning.value = result.status === 'conflict' ? '另一个页面已保存更新。本次修改没有覆盖它，请先下载当前草稿备份，再重新读取。'
       : result.status === 'invalid' ? '部分设定或角色关联超出支持范围，请检查后再保存。' : '保存失败，修改仍保留在页面中。请先下载草稿备份。';
@@ -71,7 +73,7 @@ export function useComicWorkspace() {
       draft.value = prepare(createSampleDraft()); replaceApproved = true; dirty.value = true;
       storageWarning.value = ''; message.value = '已新建样例。再次保存时才会替换本地记录。';
     }
-    touched = false; selectedId.value = draft.value.panels[0]!.id; characterId.value = draft.value.characters[0]!.id; navigate('characters');
+    touched.value = false; selectedId.value = draft.value.panels[0]!.id; characterId.value = draft.value.characters[0]!.id; navigate('characters');
   }
   function download(text: string, filename: string) {
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -94,11 +96,11 @@ export function useComicWorkspace() {
     }
   }
   function speakerName(id: string | null) { return draft.value.characters.find(c => c.id === id)?.name || '旁白 / 文字'; }
-  function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value && touched) { event.preventDefault(); event.returnValue = ''; } }
+  function beforeUnload(event: BeforeUnloadEvent) { if (unsavedEdits.value) { event.preventDefault(); event.returnValue = ''; } }
   function keySave(event: KeyboardEvent) { if (active && (event.metaKey || event.ctrlKey) && event.key === 's') { event.preventDefault(); save(); } }
   window.addEventListener('hashchange', syncRoute); window.addEventListener('beforeunload', beforeUnload); window.addEventListener('keydown', keySave);
   onBeforeUnmount(() => { window.removeEventListener('hashchange', syncRoute); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keySave); });
-  return { draft, dirty, storageWarning, message, selectedId, selected, selectedIndex, characterId, characterIndex, character, warnings,
+  return { draft, dirty, unsavedEdits, storageWarning, message, selectedId, selected, selectedIndex, characterId, characterIndex, character, warnings,
     modal, pending, step, current, currentIndex, navigate, save, ask, confirmAction, exportDraft, exportOriginal,
     selectPanel, selectCharacter, changeFormat, reorder, toggleCast, speakerName };
 }

@@ -9,7 +9,7 @@
     "start": "vite --host 127.0.0.1 --port 4173 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
-    "check": "node --check src/composables/useStudio.mjs && node --check src/lib/generation.mjs && node --check src/lib/storage.mjs && node --check vite.config.mjs",
+    "check": "node --check src/main.mjs && node --check vite.config.mjs",
     "test": "node --test tests/*.test.mjs",
     "typecheck": "vue-tsc --noEmit"
   },

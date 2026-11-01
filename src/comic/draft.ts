@@ -28,6 +28,13 @@ export interface ComicDraft {
 }
 export interface DraftStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
 
+// This separates browser draft spaces; it is not encryption or server-side authorization.
+export function accountDraftStorage(storage: DraftStorage | null, accountId?: string): DraftStorage | null {
+  if (!storage || !accountId) return storage;
+  const scoped = (key: string) => `${key}:account:${accountId}`;
+  return { getItem: key => storage.getItem(scoped(key)), setItem: (key, value) => storage.setItem(scoped(key), value) };
+}
+
 const template: ComicDraft = {
   schemaVersion: 1, id: fixture.project.id, title: fixture.project.title, storyBrief: fixture.project.storyBrief,
   version: 1, updatedAt: fixture.project.updatedAt, stylePreset: 'CN_COLOR_CLEARLINE',
