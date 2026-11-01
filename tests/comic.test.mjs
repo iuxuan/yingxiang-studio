@@ -97,3 +97,22 @@ test('对白纯文字保存，长对白和空字段产生审阅提醒', () => {
   draft.title = ''; draft.panels[1].action = ''; draft.panels[1].dialogues[0].text = '字'.repeat(81);
   assert.equal(storyWarnings(draft).length, 3);
 });
+
+test('工作台新增角色资料可保存恢复，旧草稿无需这些可选字段', () => {
+  const storage = memory(), draft = createSampleDraft();
+  assert.ok(isDraft(draft));
+  draft.characters[0].details = { age: '26', gender: '男', occupation: '漫画编辑', summary: '在日常中寻找故事', backstory: '加班后回家，与猫相互陪伴。', notes: '眼镜与衣服保持一致' };
+  assert.equal(saveDraft(storage, draft, null).status, 'saved');
+  assert.deepEqual(loadDraft(storage).draft.characters[0].details, draft.characters[0].details);
+  delete draft.characters[0].details;
+  assert.ok(isDraft(draft));
+});
+
+test('非法或超长的角色详细资料不能覆盖已保存草稿', () => {
+  for (const details of [null, {}, { age: 26, gender: '男', occupation: '', summary: '', backstory: '', notes: '' },
+    { age: '26', gender: '男', occupation: '', summary: '长'.repeat(121), backstory: '', notes: '' }]) {
+    const storage = memory(), draft = createSampleDraft(); draft.characters[0].details = details;
+    assert.equal(saveDraft(storage, draft, null).status, 'invalid');
+    assert.equal(storage.getItem(STORAGE_KEY), null);
+  }
+});
