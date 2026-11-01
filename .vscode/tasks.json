@@ -31,7 +31,7 @@
     {
       "label": "映想：前端检查",
       "type": "shell",
-      "command": "npm run check && npm test && npm run build",
+      "command": "npm run typecheck && npm run check && npm test && npm run build",
       "options": {
         "cwd": "${workspaceFolder}"
       },
