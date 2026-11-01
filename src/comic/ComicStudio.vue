@@ -1,152 +1,109 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from 'vue';
-import PanelFrame from './components/PanelFrame.vue';
-import { createSampleDraft, loadDraft, movePanel, saveDraft, shotOptions, storyWarnings, styleOptions, type Step, type Panel } from './draft.ts';
-import './comic.css';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
+import { styleOptions } from './draft.ts';
+import { useComicWorkspace, workflow } from './useComicWorkspace.ts';
+import AssetTile from './components/AssetTile.vue';
+import CharacterEditor from './components/CharacterEditor.vue';
+import LiveStoryboard from './components/LiveStoryboard.vue';
+import StoryboardEditor from './components/StoryboardEditor.vue';
+import StoryEditor from './components/StoryEditor.vue';
+import ReaderPreview from './components/ReaderPreview.vue';
+import Icon from './components/WorkbenchIcon.vue';
+import './workbench.css';
+import AccountMenu from '../auth/AccountMenu.vue';
+import { useAuth } from '../auth/context.ts';
 
-const steps: { id: Step; name: string; note: string }[] = [
-  { id: 'characters', name: '角色设定', note: '让主角有自己的模样' },
-  { id: 'story', name: '故事构想', note: '给日常一个小小的转折' },
-  { id: 'storyboard', name: '分镜编排', note: '把故事变成八个瞬间' },
-  { id: 'reader', name: '阅读预览', note: '从读者的视角再看一遍' },
-];
-let storage: Storage | null = null;
-try { storage = window.localStorage; } catch { /* Editing works without persistence. */ }
-let loaded = loadDraft(storage);
-let baseline = loaded.raw;
-let replaceApproved = loaded.status !== 'invalid';
-const draft = ref(loaded.draft);
-const dirty = ref(loaded.status !== 'loaded');
+const props = defineProps<{ accountId?: string }>();
+const auth = useAuth();
+const { draft, dirty, unsavedEdits, storageWarning, message, selected, selectedIndex, characterId, characterIndex, character, warnings,
+  modal, pending, step, current, navigate, save, ask, confirmAction, exportDraft, exportOriginal,
+  selectPanel, selectCharacter, changeFormat, reorder, toggleCast } = useComicWorkspace(props.accountId);
+const workspace = ref<HTMLElement | null>(null);
+const libraryQuery = ref('');
+const currentOnly = ref(false);
+const rightMode = ref<'panels' | 'scenes'>('panels');
+const mobilePreview = ref(false);
+const query = ref('');
+const queryOpen = ref(false);
+const searchInput = ref<HTMLInputElement | null>(null);
+const utility = ref<HTMLDialogElement | null>(null);
+const utilityKind = ref<'project' | 'settings' | 'help' | 'reference'>('help');
+const referenceIndex = ref(0);
+const mobileSearch = ref(false);
+const visibleCharacters = computed(() => draft.value.characters.filter(c => (!currentOnly.value || c.id === characterId.value) && `${c.name} ${c.appearance} ${c.traits}`.includes(libraryQuery.value.trim())));
+const visiblePanels = computed(() => draft.value.panels.filter(p => `${p.narrative} ${p.action} ${p.scene}`.includes(libraryQuery.value.trim())));
+const appearances = computed(() => draft.value.panels.filter(p => p.characterIds.includes(characterId.value)).length);
+const characterChecks = computed(() => [{ label: '姓名与身份', filled: !!character.value.name.trim() && !!character.value.details?.occupation.trim() }, { label: '外观设定', filled: !!character.value.appearance.trim() }, { label: '服装与辨识特征', filled: !!character.value.costume.trim() && !!character.value.traits.trim() }]);
+const searchResults = computed(() => {
+  const term = query.value.trim().toLocaleLowerCase();
+  if (!term) return [];
+  return [
+    ...draft.value.characters.map(c => ({ id: c.id, type: '角色', title: c.name, text: `${c.name} ${c.appearance} ${c.traits}`, action: () => selectCharacter(c.id) })),
+    ...draft.value.panels.map((p, i) => ({ id: p.id, type: `分镜 ${i + 1}`, title: p.narrative, text: `${p.narrative} ${p.action} ${p.scene} ${p.dialogues.map(d => d.text).join(' ')}`, action: () => openPanel(p.id) })),
+  ].filter(result => result.text.toLocaleLowerCase().includes(term)).slice(0, 10);
+});
+function openPanel(id: string) { mobilePreview.value = false; selectPanel(id); }
+function openCharacter(id: string) { mobilePreview.value = false; selectCharacter(id); }
+function showUtility(kind: typeof utilityKind.value) { utilityKind.value = kind; utility.value?.showModal(); }
+function showReference(index: number) { referenceIndex.value = index; showUtility('reference'); }
+function openScenes() {
+  if (step.value === 'reader') navigate('characters');
+  rightMode.value = 'scenes';
+  nextTick(() => { mobilePreview.value = true; });
+}
+function chooseResult(result: typeof searchResults.value[number]) { result.action(); queryOpen.value = false; query.value = ''; mobileSearch.value = false; }
+function closeUtility() { utility.value?.close(); }
+watch(step, () => { libraryQuery.value = ''; mobilePreview.value = false; });
+let toastTimer: ReturnType<typeof setTimeout>;
+watch(message, value => { clearTimeout(toastTimer); if (value) toastTimer = setTimeout(() => { message.value = ''; }, 4500); });
 let active = true;
-let touched = false;
-onActivated(() => { active = true; });
-onDeactivated(() => { active = false; });
-const storageWarning = ref(loaded.status === 'invalid' ? '原草稿格式无法识别，已打开临时样例，原记录未被覆盖。' : loaded.status === 'unavailable' ? '浏览器存储暂不可用。你仍可编辑并下载草稿备份。' : '');
-const message = ref('');
-const selectedId = ref(draft.value.panels[0]!.id);
-const selected = computed(() => draft.value.panels.find(panel => panel.id === selectedId.value) ?? draft.value.panels[0]!);
-const selectedIndex = computed(() => draft.value.panels.findIndex(panel => panel.id === selected.value.id));
-const warnings = computed(() => storyWarnings(draft.value));
-const styleName = computed(() => styleOptions.find(style => style.id === draft.value.stylePreset)!.name);
-const heading = ref<HTMLElement | null>(null);
-const modal = ref<HTMLDialogElement | null>(null);
-const pending = ref<'reset' | 'replace' | 'reload'>('reset');
-const readStep = (): Step => steps.find(step => location.hash === `#comic/${step.id}`)?.id ?? 'characters';
-const step = ref<Step>(readStep());
-const currentIndex = computed(() => steps.findIndex(item => item.id === step.value));
-const current = computed(() => steps[currentIndex.value]!);
-const titles: Record<Step, string> = { characters: '先认识一下，故事的主角。', story: '每个小故事，都值得被画下来。', storyboard: '用八个瞬间，讲好一个故事。', reader: '换一个视角，读读你的故事。' };
-const subtitles: Record<Step, string> = {
-  characters: '从你自己、身边的人，或一位原创角色开始。留住那些让人一眼认出的细节。',
-  story: '写下你想记住的一件事，再选择它的表达方式。画风与阅读版式可以分别调整。',
-  storyboard: '交代环境、推进动作、留住情绪。逐格审阅，每一格只讲一个关键瞬间。',
-  reader: '这里预览分镜顺序、动作与对白。画面仍是结构占位，尚未生成漫画成品。',
-};
-watch(draft, () => { dirty.value = true; touched = true; message.value = ''; }, { deep: true, flush: 'sync' });
-function syncRoute() { step.value = readStep(); }
-function navigate(next: Step) {
-  step.value = next; location.hash = `comic/${next}`;
-  window.scrollTo({ top: 0, behavior: 'instant' }); nextTick(() => heading.value?.focus());
-}
-function save() {
-  if (!replaceApproved) { ask('replace'); return; }
-  const result = saveDraft(storage, draft.value, baseline);
-  if (result.status === 'saved') {
-    draft.value = result.draft; baseline = result.raw; dirty.value = false; touched = false;
-    storageWarning.value = ''; message.value = '草稿已保存到当前浏览器。';
-  } else storageWarning.value = result.status === 'conflict' ? '另一个页面更新了本地草稿。本次修改未覆盖它；请先下载备份，再重新读取。'
-    : result.status === 'invalid' ? '草稿中有不支持的字段或关联，请检查角色与分镜。' : '保存失败，当前修改仍在页面中。请下载草稿备份，稍后重试。';
-}
-function ask(action: typeof pending.value) { pending.value = action; modal.value?.showModal(); }
-function confirmAction() {
-  modal.value?.close();
-  if (pending.value === 'replace') { replaceApproved = true; save(); return; }
-  if (pending.value === 'reload') {
-    loaded = loadDraft(storage); baseline = loaded.raw; replaceApproved = loaded.status !== 'invalid';
-    draft.value = loaded.draft; dirty.value = loaded.status !== 'loaded';
-    storageWarning.value = loaded.status === 'loaded' || loaded.status === 'empty' ? '' : '本地记录仍无法读取。临时样例不会自动覆盖原记录。';
-    message.value = loaded.status === 'loaded' ? '已重新读取本地草稿。' : '已打开临时样例。';
-  } else {
-    draft.value = createSampleDraft(); replaceApproved = true; dirty.value = true;
-    storageWarning.value = ''; message.value = '已新建样例草稿，点击保存后才会替换本地记录。';
-  }
-  touched = false; selectedId.value = draft.value.panels[0]!.id; navigate('characters');
-}
-function exportDraft() {
-  downloadText(JSON.stringify(draft.value, null, 2), `映想漫画-草稿-${draft.value.id}.json`);
-  message.value = '已下载 JSON 草稿备份，包含文字与设定，不是漫画图片。';
-}
-function exportOriginal() {
-  if (baseline !== null) {
-    downloadText(baseline, '映想漫画-无法识别的原记录.json');
-    message.value = '已下载原记录的原始内容，未覆盖或修改它。';
-  }
-}
-function downloadText(text: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename;
-  anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-function changeFormat() { draft.value.direction = draft.value.format === 'VERTICAL_STRIP' ? 'TOP_TO_BOTTOM' : 'LEFT_TO_RIGHT'; }
-function reorder(panel: Panel, direction: -1 | 1) {
-  if (movePanel(draft.value, panel.id, direction)) message.value = `已将分镜移至第 ${draft.value.panels.findIndex(p => p.id === panel.id) + 1} 格，角色和对白随格保留。`;
-}
-function toggleCast(characterId: string, event: Event) {
-  if ((event.target as HTMLInputElement).checked) selected.value.characterIds.push(characterId);
-  else {
-    selected.value.characterIds = selected.value.characterIds.filter(id => id !== characterId);
-    selected.value.dialogues.forEach(d => { if (d.speakerId === characterId) { d.speakerId = null; d.kind = 'NARRATION'; } });
-  }
-}
-function speakerName(id: string | null) { return draft.value.characters.find(c => c.id === id)?.name || '旁白 / 文字'; }
-function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value && touched) { event.preventDefault(); event.returnValue = ''; } }
-function keySave(event: KeyboardEvent) { if (active && (event.metaKey || event.ctrlKey) && event.key === 's') { event.preventDefault(); save(); } }
-window.addEventListener('hashchange', syncRoute); window.addEventListener('beforeunload', beforeUnload); window.addEventListener('keydown', keySave);
-onBeforeUnmount(() => { window.removeEventListener('hashchange', syncRoute); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keySave); });
+onActivated(() => { active = true; }); onDeactivated(() => { active = false; });
+function keySearch(event: KeyboardEvent) { if (active && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); mobileSearch.value = true; queryOpen.value = true; setTimeout(() => searchInput.value?.focus(), 0); } }
+window.addEventListener('keydown', keySearch);
+onBeforeUnmount(() => { clearTimeout(toastTimer); window.removeEventListener('keydown', keySearch); });
 </script>
 
 <template>
-  <div class="comic-app">
-    <a class="skip-link" href="#comic-main" @click.prevent="heading?.focus()">跳到主要内容</a>
-    <aside class="comic-sidebar">
-      <a class="comic-brand" href="#comic/characters"><span class="comic-brand-mark">映</span><span>映想漫画<small>YINGXIANG COMICS</small></span></a>
-      <button class="comic-new" @click="ask('reset')"><span>＋</span> 新建样例草稿</button>
-      <div class="sidebar-label">创作一篇漫画 <span>01 — 04</span></div>
-      <nav class="comic-steps" aria-label="漫画创作步骤"><a v-for="(item, index) in steps" :key="item.id" :href="`#comic/${item.id}`" :aria-current="step === item.id ? 'step' : undefined" :class="{ active: step === item.id }" @click.prevent="navigate(item.id)"><span class="step-number">{{ String(index + 1).padStart(2, '0') }}</span><span><strong>{{ item.name }}</strong><small>{{ item.note }}</small></span><span class="step-arrow" aria-hidden="true">↗</span></a></nav>
-      <div class="comic-sidebar-bottom"><div class="sidebar-quote"><span>每个人都有<br>值得被画下的故事。</span><small>MAKE YOURSELF THE MAIN CHARACTER.</small><i aria-hidden="true">✳</i></div><a href="#explore" class="legacy-link">旧版图像示例工作室 <span>↗</span></a><div class="sidebar-foot">本地创作原型 <span>T02 / 2026</span></div></div>
-    </aside>
-    <div class="comic-shell">
-      <header class="comic-topbar"><div class="comic-breadcrumb"><span>我的漫画</span><span>/</span><strong>{{ current.name }}</strong></div><div class="comic-top-actions"><span class="save-state" :class="{ unsaved: dirty }"><i />{{ dirty ? '尚未保存' : '已保存到此浏览器' }}</span><button class="comic-btn small outline backup-button" @click="exportDraft">下载草稿</button><button class="comic-btn small ink" @click="save">保存草稿 <kbd>⌘ S</kbd></button></div></header>
-      <main id="comic-main" class="comic-main">
-        <div v-if="storageWarning" class="comic-warning" role="alert"><p>{{ storageWarning }}</p><div><button v-if="!replaceApproved" @click="exportOriginal">下载原记录</button><button @click="exportDraft">下载当前草稿</button><button @click="ask('reload')">重新读取</button></div></div>
-        <div v-if="message" class="comic-status" role="status">{{ message }}</div>
-        <div class="comic-page-heading"><div><p class="comic-eyebrow">YOUR STORY, FRAME BY FRAME <span>／ {{ String(currentIndex + 1).padStart(2, '0') }}</span></p><h1 ref="heading" tabindex="-1">{{ titles[step] }}</h1><p class="comic-subtitle">{{ subtitles[step] }}</p></div><span class="chapter-badge">CHAPTER<br><strong>01</strong></span></div>
-        <div class="prototype-notice"><span class="notice-symbol" aria-hidden="true">i</span><p><strong>创作流程样例</strong> · 原创 8 格《我与猫的加班之夜》。可编辑、保存与预览；没有调用 AI，画面为构图占位。改写故事后，请同步审阅分镜。</p></div>
+  <div class="comic-app workbench-app">
+    <a class="skip-link" href="#comic-main" @click.prevent="workspace?.focus()">跳到主要内容</a>
+    <header class="workbench-header">
+      <a class="workbench-brand" href="#comic/characters"><img src="/assets/brand/cat-muse-logo.png" alt="映想漫画：橘猫与古典雕像 Logo"><span>映想漫画<small>YINGXIANG COMICS</small></span></a>
+      <button class="project-switcher" aria-label="查看与修改项目" @click="showUtility('project')"><Icon name="folder" :size="20" /><strong>《{{ draft.title || '未命名漫画' }}》</strong><Icon name="down" :size="14" /></button>
+      <div class="header-draft-state"><span class="local-badge">本地草稿</span><span :class="{ unsaved: dirty }"><Icon :name="dirty ? 'note' : 'check'" :size="13" />{{ dirty ? '有未保存修改' : '已保存' }}</span></div>
+      <div class="global-project-search" :class="{ 'mobile-search-open': mobileSearch }"><Icon name="search" :size="18" /><input ref="searchInput" v-model="query" type="search" placeholder="搜索角色 / 分镜 / 内容" aria-label="搜索项目内容" :aria-expanded="queryOpen && !!query" @focus="queryOpen = true" @keydown.esc="queryOpen = false; mobileSearch = false"><kbd>⌘ K</kbd><button v-if="mobileSearch" class="mobile-search-close" aria-label="关闭搜索" @click="mobileSearch = false; queryOpen = false"><Icon name="close" :size="16" /></button><div v-if="queryOpen && query.trim()" class="project-search-results" aria-label="项目搜索结果"><button v-for="result in searchResults" :key="result.id" @click="chooseResult(result)"><span>{{ result.type }}</span><strong>{{ result.title || '未命名' }}</strong><Icon name="chevron" :size="14" /></button><p v-if="!searchResults.length">没有找到相关角色或分镜。</p></div></div>
+      <AccountMenu :has-unsaved-changes="unsavedEdits" /><div class="header-tools"><button class="header-icon mobile-search-trigger" aria-label="搜索项目" @click="mobileSearch = true; queryOpen = true"><Icon name="search" /></button><button class="header-icon header-help" aria-label="使用说明" @click="showUtility('help')"><Icon name="help" :size="21" /></button><button class="header-save" aria-label="保存草稿" @click="save"><Icon name="save" :size="16" /><span>保存</span></button><button class="header-export" @click="exportDraft"><Icon name="upload" :size="17" /><span>导出草稿</span></button></div>
+    </header>
 
-        <div v-if="step === 'characters'" class="character-layout">
-          <section class="character-editor" aria-label="角色设定表单"><div class="section-line"><h2>你的故事，由谁出演？</h2><span>2 位主要角色</span></div>
-            <article v-for="(character, index) in draft.characters" :key="character.id" class="character-card"><div class="character-card-heading"><span class="character-avatar" :class="{ cat: index === 1 }">{{ index === 0 ? '主' : '伴' }}</span><div><h3>{{ index === 0 ? '故事的主角' : '重要的伙伴' }}</h3><p>{{ index === 0 ? '你自己，或一个原创角色' : '让故事发生联系的另一位角色' }}</p></div><span class="card-tag">角色 {{ String(index + 1).padStart(2, '0') }}</span></div><div class="character-fields"><label>怎么称呼 TA<input v-model="character.name" maxlength="40" placeholder="角色姓名"></label><label>一眼认出的特征<input v-model="character.traits" maxlength="300" placeholder="例如：圆眼镜、短黑发"></label><label class="field-wide">外观设定<textarea v-model="character.appearance" rows="2" maxlength="500" /></label><label class="field-wide">这一篇的服装<input v-model="character.costume" maxlength="300"></label></div></article>
-            <p class="field-hint">先保持同一套外观与服装。参考照片和角色图确认会在后续版本加入；改名后请自行同步样例动作与对白。</p>
-          </section>
-          <aside class="creative-preview"><div class="preview-header"><span>故事预览板</span><span class="live-tag">原创样例</span></div><div class="preview-copy"><p class="comic-eyebrow">A SMALL STORY ABOUT US</p><h2>{{ draft.title || '还未命名的故事' }}</h2><p>有时候，一点小小的陪伴，<br>就能接住疲惫的一天。</p></div><div class="preview-mosaic"><PanelFrame v-for="(panel, index) in draft.panels.slice(0, 4)" :key="panel.id" :panel="panel" :number="index + 1" compact /></div><div class="preview-caption"><span>01 — 08</span><p>先写人物，再讲故事。<br>让每个瞬间，都有来处。</p></div><div class="preview-credit">STRUCTURE ONLY · NOT GENERATED</div></aside>
-        </div>
+    <div class="workbench-body">
+      <aside class="workbench-sidebar" aria-label="项目工作台导航"><button class="sidebar-workspace" aria-label="项目工作台" @click="showUtility('project')"><Icon name="home" /><span>项目工作台</span></button><button class="side-nav-item" aria-label="项目概览" @click="showUtility('project')"><Icon name="panels" :size="17" /><span>项目概览</span></button><div class="side-nav-heading">创作流程<Icon name="down" :size="13" /></div><nav aria-label="漫画创作步骤"><a v-for="(item, i) in workflow" :key="item.id" :href="`#comic/${item.id}`" :aria-current="step === item.id ? 'step' : undefined" :class="['side-step', { active: step === item.id }]" @click.prevent="navigate(item.id)"><span>{{ String(i + 1).padStart(2, '0') }}</span>{{ item.name }}</a></nav><div class="side-nav-heading divider-heading">资源与管理<Icon name="down" :size="13" /></div><button class="side-nav-item" aria-label="角色库" @click="navigate('characters')"><Icon name="people" :size="17" /><span>角色库</span><small>2</small></button><button class="side-nav-item" aria-label="场景索引" @click="openScenes"><Icon name="scene" :size="17" /><span>场景索引</span></button><button class="side-nav-item" aria-label="分镜脚本" @click="navigate('storyboard')"><Icon name="layers" :size="17" /><span>分镜脚本</span><small>8</small></button><div class="side-nav-heading divider-heading">制作与交付<Icon name="down" :size="13" /></div><button class="side-nav-item" aria-label="保存信息" @click="showUtility('project')"><Icon name="history" :size="17" /><span>保存信息</span></button><button class="side-nav-item" aria-label="草稿备份" @click="exportDraft"><Icon name="upload" :size="17" /><span>草稿备份</span></button><button class="side-nav-item" aria-label="使用说明" @click="showUtility('help')"><Icon name="book" :size="17" /><span>使用说明</span></button><div class="sidebar-project-info"><div><span class="orange-dot" /><strong>{{ auth.state.user ? `${auth.state.user.username} 的空间` : '访客创作空间' }}</strong></div><p>1 篇故事 · 2 位角色 · 8 格分镜</p><small>数据仅保存在当前浏览器</small></div></aside>
 
-        <div v-else-if="step === 'story'" class="story-layout">
-          <section class="comic-sheet"><div class="section-line"><h2>想讲一个怎样的故事？</h2><span>故事草稿</span></div><label>作品名字<input v-model="draft.title" maxlength="80" placeholder="为你的故事起一个名字"></label><label>用几句话，说说发生了什么<textarea v-model="draft.storyBrief" rows="5" maxlength="1200" placeholder="谁，在什么地方，经历了什么变化？"></textarea><span class="field-count">{{ draft.storyBrief.length }} / 1200</span></label><div class="story-beats"><div><span>起</span><strong>一个平常的开始</strong><p>谁出现了？TA 想做什么？</p></div><div><span>转</span><strong>一点意料之外</strong><p>发生了什么小小的变化？</p></div><div><span>落</span><strong>留下一种感受</strong><p>读完之后，希望记住什么？</p></div></div><p class="field-hint">当前分镜来自固定样例，修改梗概不会自动生成或重写分镜。下一步可以逐格手动编辑。</p></section>
-          <section class="comic-sheet style-sheet"><div class="section-line"><h2>选一种表达方式</h2><span>偏好设置</span></div><fieldset class="style-options"><legend>画面风格</legend><label v-for="style in styleOptions" :key="style.id" class="style-option" :class="{ selected: draft.stylePreset === style.id }"><input v-model="draft.stylePreset" type="radio" name="style" :value="style.id"><span class="style-mark">{{ style.mark }}</span><span><strong>{{ style.name }}</strong><small>{{ style.note }}</small></span></label></fieldset><p class="field-hint">三种风格目前只保存偏好，尚未验证真实出图效果。</p><div class="format-fields"><label>阅读版式<select v-model="draft.format" @change="changeFormat"><option value="VERTICAL_STRIP">长条 · 向下滚动</option><option value="PAGED">页漫 · 每页四格</option></select></label><label>格序方向<select v-model="draft.direction"><option v-if="draft.format === 'VERTICAL_STRIP'" value="TOP_TO_BOTTOM">从上到下</option><template v-else><option value="LEFT_TO_RIGHT">从左到右</option><option value="RIGHT_TO_LEFT">从右到左</option></template></select></label></div></section>
-        </div>
+      <div class="workbench-stage">
+        <div class="workflow-toolbar"><strong>创作流程</strong><nav aria-label="创作流程快捷导航"><template v-for="(item, i) in workflow" :key="item.id"><a :href="`#comic/${item.id}`" :class="{ active: step === item.id }" @click.prevent="navigate(item.id)"><span>{{ String(i + 1).padStart(2, '0') }}</span>{{ item.name }}</a><Icon v-if="i < workflow.length - 1" name="chevron" :size="12" /></template></nav><div class="workflow-tools"><button @click="showUtility('help')"><Icon name="book" :size="15" /><span>使用说明</span></button><button @click="showUtility('settings')"><Icon name="settings" :size="15" /><span>画面设置</span></button></div><button v-if="step !== 'reader'" class="mobile-preview-toggle" :aria-expanded="mobilePreview" @click="mobilePreview = !mobilePreview"><Icon :name="mobilePreview ? 'close' : 'panels'" :size="16" />{{ mobilePreview ? '返回编辑' : '分镜预览' }}</button></div>
+        <div v-if="storageWarning" class="wb-storage-warning" role="alert"><Icon name="help" :size="16" /><span>{{ storageWarning }}</span><button @click="exportOriginal">备份原记录</button><button @click="exportDraft">下载当前草稿</button><button @click="ask('reload')">重新读取</button></div>
 
-        <section v-else-if="step === 'storyboard'" class="storyboard-workspace" aria-label="分镜编辑器">
-          <div class="panel-list"><div class="section-line"><h2>八个瞬间</h2><span>08 PANELS</span></div><div v-for="(panel, index) in draft.panels" :key="panel.id" class="panel-list-row" :class="{ selected: selected.id === panel.id }"><button class="panel-select" :aria-pressed="selected.id === panel.id" :aria-label="`编辑第 ${index + 1} 格：${panel.narrative}`" @click="selectedId = panel.id"><span>{{ String(index + 1).padStart(2, '0') }}</span><span><strong>{{ panel.narrative || '待填写叙事目的' }}</strong><small>{{ shotOptions.find(s => s.id === panel.shot)?.name }} · {{ panel.emotion || '待填写情绪' }}</small></span></button><div class="panel-move"><button :disabled="index === 0" :aria-label="`上移第 ${index + 1} 格`" @click="reorder(panel, -1)">↑</button><button :disabled="index === 7" :aria-label="`下移第 ${index + 1} 格`" @click="reorder(panel, 1)">↓</button></div></div><p class="field-hint">调整格序会保留这一格的角色、镜头与对白。重排后请再次检查叙事连续性。</p></div>
-          <div class="panel-detail" :key="selected.id"><div class="section-line"><h2>第 {{ String(selectedIndex + 1).padStart(2, '0') }} 格 <span>／ 分镜笔记</span></h2><span>手动编辑</span></div><div class="panel-detail-top"><PanelFrame :panel="selected" :number="selectedIndex + 1" /><div class="panel-camera-fields"><label>叙事目的<input v-model="selected.narrative" maxlength="1000"></label><label>景别<select v-model="selected.shot"><option v-for="shot in shotOptions" :key="shot.id" :value="shot.id">{{ shot.name }}</option></select></label><label>视角<input v-model="selected.angle" maxlength="1000"></label></div></div><div class="panel-fields"><label class="field-wide">主要动作<textarea v-model="selected.action" rows="2" maxlength="1000" /></label><label>场景<input v-model="selected.scene" maxlength="1000"></label><label>情绪<input v-model="selected.emotion" maxlength="1000"></label><fieldset class="cast-field field-wide"><legend>出场角色</legend><label v-for="character in draft.characters" :key="character.id"><input type="checkbox" :checked="selected.characterIds.includes(character.id)" :disabled="selected.characterIds.length === 1 && selected.characterIds.includes(character.id)" @change="toggleCast(character.id, $event)">{{ character.name || '未命名角色' }}</label></fieldset><div class="dialogue-fields field-wide"><div class="section-line"><h3>对白与文字</h3><span>独立文字层</span></div><div v-for="dialogue in selected.dialogues" :key="dialogue.id" class="dialogue-row"><label>说话者<select v-model="dialogue.speakerId" @change="dialogue.kind = dialogue.speakerId ? 'SPEECH' : 'NARRATION'"><option :value="null">旁白 / 文字</option><option v-for="character in draft.characters.filter(c => selected.characterIds.includes(c.id))" :key="character.id" :value="character.id">{{ character.name || '未命名角色' }}</option></select></label><label>文字内容<textarea v-model="dialogue.text" rows="2" maxlength="500" /></label></div></div><label class="field-wide">连续性提醒<input v-model="selected.continuity" maxlength="1000"></label></div></div>
-        </section>
+        <main id="comic-main" ref="workspace" tabindex="-1" :class="['workbench-grid', { 'show-live-preview': mobilePreview, 'reading-mode': step === 'reader' }]">
+          <aside class="asset-library" aria-label="创作资源列表"><div class="library-heading"><h2>{{ step === 'storyboard' ? '分镜列表' : '角色库' }}</h2><span>{{ step === 'storyboard' ? '8 格分镜' : '共 2 个角色' }}</span></div><button class="wb-button primary new-draft-button" @click="ask('reset')"><Icon name="plus" :size="16" />新建漫画草稿</button><div class="library-search"><Icon name="search" :size="15" /><input v-model="libraryQuery" :aria-label="step === 'storyboard' ? '搜索分镜' : '搜索角色'" :placeholder="step === 'storyboard' ? '搜索分镜…' : '搜索角色…'"><button v-if="step !== 'storyboard'" :class="{ chosen: currentOnly }" :aria-pressed="currentOnly" aria-label="仅显示当前角色" @click="currentOnly = !currentOnly"><Icon name="filter" :size="14" /></button></div>
+            <div v-if="step === 'storyboard'" class="library-panel-list"><div v-for="panel in visiblePanels" :key="panel.id" :class="['library-panel-row', { selected: selected.id === panel.id }]"><button class="library-panel-select" :aria-pressed="selected.id === panel.id" :aria-label="`选择第 ${draft.panels.indexOf(panel) + 1} 格：${panel.narrative}`" @click="openPanel(panel.id)"><AssetTile :index="8 + panel.sketchIndex" :label="panel.narrative" /><span><strong>{{ String(draft.panels.indexOf(panel) + 1).padStart(2, '0') }} {{ panel.narrative }}</strong><small>{{ panel.emotion }}</small></span></button><div class="library-panel-reorder"><button :disabled="draft.panels.indexOf(panel) === 0" :aria-label="`上移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, -1)">↑</button><button :disabled="draft.panels.indexOf(panel) === 7" :aria-label="`下移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, 1)">↓</button></div></div><p v-if="!visiblePanels.length" class="empty-state">没有匹配的分镜。</p></div>
+            <template v-else><div class="library-character-list"><button v-for="item in visibleCharacters" :key="item.id" :class="['library-character', { selected: characterId === item.id }]" :aria-pressed="characterId === item.id" :aria-label="`编辑角色 ${item.name}`" @click="openCharacter(item.id)"><AssetTile :index="draft.characters.indexOf(item) * 4" :label="`${item.name}预设头像`" portrait /><span><span class="library-name">{{ item.name || '未命名' }}<small>{{ draft.characters.indexOf(item) === 0 ? '主角' : '伙伴' }}</small></span><span class="library-role-description">{{ item.details?.occupation || item.appearance }}</span></span><Icon name="chevron" :size="12" /></button><p v-if="!visibleCharacters.length" class="empty-state">没有匹配的角色。</p></div><div class="library-usage"><div class="mini-section-heading"><h3>本话出场</h3><span>{{ appearances }} / 8 格</span></div><div class="appearance-index"><button v-for="(panel, i) in draft.panels" :key="panel.id" :class="{ included: panel.characterIds.includes(characterId) }" :aria-label="`查看第 ${i + 1} 格`" @click="openPanel(panel.id)">{{ String(i + 1).padStart(2, '0') }}</button></div><p>选择分镜，查看角色如何走进故事。</p></div><div class="library-checklist"><h3>设定完成度</h3><div v-for="check in characterChecks" :key="check.label"><Icon :name="check.filled ? 'check' : 'note'" :size="13" :class="{ complete: check.filled }" /><span>{{ check.label }}</span><small>{{ check.filled ? '已填写' : '待填写' }}</small></div></div></template>
+            <div class="library-bottom"><Icon name="folder" :size="15" /><span>第 01 话</span><small>草稿</small></div>
+          </aside>
 
-        <div v-else class="reader-layout"><aside class="reader-notes comic-sheet"><span class="comic-eyebrow">READING ROOM</span><h2>{{ draft.title || '未命名漫画' }}</h2><p>{{ draft.storyBrief }}</p><dl><div><dt>画风偏好</dt><dd>{{ styleName }}</dd></div><div><dt>阅读版式</dt><dd>{{ draft.format === 'PAGED' ? '页漫 · 每页四格' : '长条 · 向下滚动' }}</dd></div><div><dt>格序</dt><dd>{{ draft.direction === 'RIGHT_TO_LEFT' ? '右 → 左，再向下' : draft.direction === 'LEFT_TO_RIGHT' ? '左 → 右，再向下' : '从上到下' }}</dd></div><div><dt>内容来源</dt><dd>原创样例与手动编辑</dd></div></dl><div class="reader-check"><h3>审阅提示 <span>{{ warnings.length }}</span></h3><ul v-if="warnings.length"><li v-for="warning in warnings" :key="warning">{{ warning }}</li></ul><p v-else>基础字段齐全。请继续人工检查格序、角色和情节衔接；这不代表专业评审通过。</p></div><p class="field-hint">不满意的地方随时回到分镜修改。当前可下载文字草稿；漫画图片导出尚未开放。</p><button class="comic-btn outline" @click="navigate('storyboard')">← 返回修改分镜</button></aside><section class="reader-content" :class="{ 'page-mode': draft.format === 'PAGED', 'right-to-left': draft.direction === 'RIGHT_TO_LEFT' }" aria-label="漫画阅读预览"><div class="reader-cover"><span>映想漫画 · 分镜阅读稿</span><h2>{{ draft.title || '未命名漫画' }}</h2><p>8 个瞬间 / {{ draft.characters.map(c => c.name || '未命名').join(' & ') }}</p><small>构图占位，非 AI 生成成品</small></div><div v-for="page in [draft.panels.slice(0, 4), draft.panels.slice(4)]" :key="page[0]!.id" class="reader-page"><article v-for="panel in page" :key="panel.id" class="reader-panel"><PanelFrame :panel="panel" :number="draft.panels.indexOf(panel) + 1" /><div class="reader-panel-copy"><span class="reader-action">{{ panel.action || '此格动作待补充' }}</span><div v-for="dialogue in panel.dialogues.filter(d => d.text.trim())" :key="dialogue.id" class="reader-dialogue"><span>{{ speakerName(dialogue.speakerId) }}</span><p>{{ dialogue.text }}</p></div></div></article></div><div class="reader-end">— 待续的，是你的想象 —</div></section></div>
-
-        <footer class="comic-workflow-footer"><div><span class="footer-step">{{ String(currentIndex + 1).padStart(2, '0') }} / 04</span><p>{{ step === 'reader' ? '读一遍，故事会告诉你还缺什么。' : '先把故事讲好，再让画面发生。' }}</p></div><div><button v-if="currentIndex > 0" class="comic-btn outline" @click="navigate(steps[currentIndex - 1]!.id)">← 上一步</button><button v-if="currentIndex < 3" class="comic-btn ink" @click="navigate(steps[currentIndex + 1]!.id)">{{ ['去写故事', '编排分镜', '阅读我的故事'][currentIndex] }} <span>→</span></button><button v-else class="comic-btn ink" @click="save">保存这篇草稿 <span>↗</span></button></div></footer>
-        <p class="comic-local-note">草稿仅保存在当前浏览器。不会自动同步到账号或其他设备，请及时保存与下载备份。</p>
-      </main>
+          <div v-if="step !== 'reader'" class="editor-column"><CharacterEditor v-if="step === 'characters'" :key="character.id" :character="character" :index="characterIndex" :draft="draft" @reference="showReference" @next="navigate('storyboard')" /><StoryEditor v-else-if="step === 'story'" :draft="draft" @format="changeFormat" @next="navigate('characters')" /><StoryboardEditor v-else :key="selected.id" :draft="draft" :panel="selected" :index="selectedIndex" @cast="toggleCast" @reorder="reorder(selected, $event)" @reader="navigate('reader')" /></div>
+          <ReaderPreview v-else class="full-reader" :draft="draft" :warnings="warnings" @edit="openPanel" @settings="showUtility('settings')" @export="exportDraft" />
+          <LiveStoryboard v-if="step !== 'reader'" :draft="draft" :character-id="characterId" :mode="rightMode" @mode="rightMode = $event" @select="openPanel" @settings="showUtility('settings')" @reader="navigate('reader')" />
+        </main>
+        <footer class="workbench-statusbar"><span><i class="orange-dot" />{{ current.name }} <span class="status-divider">/</span> 第 01 话</span><span>预设样例插画 · 编辑不会触发生成 <span class="status-divider">|</span> {{ dirty ? '尚未保存' : '已保存到此浏览器' }}</span></footer>
+      </div>
     </div>
-    <dialog ref="modal" class="comic-confirm" aria-labelledby="confirm-title"><span class="comic-eyebrow">DRAFT MANAGEMENT</span><h2 id="confirm-title">{{ pending === 'reset' ? '开始一份新的样例草稿？' : pending === 'reload' ? '重新读取本地草稿？' : '用当前草稿替换原记录？' }}</h2><p>{{ pending === 'reset' ? '页面中尚未保存的修改将被替换。已保存的本地记录会保留，直到你再次点击保存。' : pending === 'reload' ? '页面中未保存的修改将被替换。建议先取消并下载一份草稿备份。' : '原记录格式无法识别。确认后会用当前页面的内容替换它，请先做好备份。' }}</p><div><button class="comic-btn outline" @click="modal?.close()">取消</button><button class="comic-btn ink" @click="confirmAction">{{ pending === 'reset' ? '新建样例' : pending === 'reload' ? '重新读取' : '确认替换并保存' }}</button></div></dialog>
+    <Transition name="wb-notice"><div v-if="message" class="wb-toast" role="status"><Icon name="check" :size="16" />{{ message }}</div></Transition>
+
+    <dialog ref="modal" class="workbench-dialog" aria-labelledby="draft-confirm-title"><div class="dialog-title"><h2 id="draft-confirm-title">{{ pending === 'reset' ? '新建漫画草稿？' : pending === 'reload' ? '重新读取草稿？' : '替换原记录？' }}</h2><button class="square-button" aria-label="关闭确认" @click="modal?.close()"><Icon name="close" /></button></div><p>{{ pending === 'reset' ? '页面中未保存的修改会被替换。原本已保存的记录将保留，直到你再次点击保存。' : pending === 'reload' ? '重新读取会替换页面中未保存的内容，建议先下载备份。' : '原记录无法识别，确认后会用当前草稿替换它。请先下载原记录备份。' }}</p><div class="dialog-actions"><button class="wb-button" @click="modal?.close()">取消</button><button class="wb-button primary" @click="confirmAction">{{ pending === 'reset' ? '新建样例草稿' : pending === 'reload' ? '重新读取' : '确认替换并保存' }}</button></div></dialog>
+
+    <dialog ref="utility" :class="['workbench-dialog', { 'reference-dialog': utilityKind === 'reference' }]" aria-labelledby="utility-title"><div class="dialog-title"><h2 id="utility-title">{{ { project: '项目与保存信息', settings: '画面与阅读设置', help: '映想漫画 · 创作指南', reference: '预设造型参考' }[utilityKind] }}</h2><button class="square-button" aria-label="关闭窗口" @click="closeUtility"><Icon name="close" /></button></div>
+      <template v-if="utilityKind === 'project'"><label>作品名字<input v-model="draft.title" maxlength="80"></label><div class="project-statistics"><div><strong>02</strong><span>主要角色</span></div><div><strong>08</strong><span>分镜草稿</span></div><div><strong>{{ draft.version }}</strong><span>本地修订号</span></div></div><p class="quiet-note">最近保存：{{ new Date(draft.updatedAt).toLocaleString('zh-CN') }}。保存仅作用于当前浏览器，没有账号同步。</p><div class="dialog-actions"><button class="wb-button" @click="exportDraft">下载 JSON 备份</button><button class="wb-button primary" @click="save">保存草稿</button></div></template>
+      <template v-else-if="utilityKind === 'settings'"><fieldset class="wb-style-options dialog-style-options"><legend>画风偏好</legend><label v-for="style in styleOptions" :key="style.id" :class="{ selected: draft.stylePreset === style.id }"><input v-model="draft.stylePreset" type="radio" name="dialog-style" :value="style.id"><strong>{{ style.name }}</strong></label></fieldset><div class="script-fields"><label>阅读版式<select v-model="draft.format" @change="changeFormat"><option value="VERTICAL_STRIP">长条 · 向下滚动</option><option value="PAGED">页漫 · 每页四格</option></select></label><label>格序方向<select v-model="draft.direction"><option v-if="draft.format === 'VERTICAL_STRIP'" value="TOP_TO_BOTTOM">从上到下</option><template v-else><option value="LEFT_TO_RIGHT">从左到右</option><option value="RIGHT_TO_LEFT">从右到左</option></template></select></label></div><p class="quiet-note">画风只保存偏好，不会改变预制插画。版式设置会直接应用到阅读预览。</p><div class="dialog-actions"><button class="wb-button" @click="closeUtility">完成设置</button><button class="wb-button primary" @click="closeUtility(); navigate('reader')">查看阅读稿</button></div></template>
+      <template v-else-if="utilityKind === 'reference'"><AssetTile :index="referenceIndex" label="预先制作的角色造型样例" /><p>这是为界面预先制作的造型参考，用于展示角色与分镜的组织方式。修改名字、外观和服装，不会自动改变这张图。</p></template>
+      <template v-else><div class="help-brand"><img src="/assets/brand/cat-muse-logo.png" alt="橘猫与雕像 Logo"><div><strong>让每个人成为漫画的主角</strong><span>YINGXIANG COMICS</span></div></div><ol class="workbench-help"><li><strong>构思故事</strong><p>写下梗概，选择画风和阅读方式。当前采用固定八格原创样例，可以逐格手动改写。</p></li><li><strong>塑造角色</strong><p>整理姓名、身份、外观、性格和制作备注。点击角色卡可以切换编辑。</p></li><li><strong>编排分镜</strong><p>修改动作、镜头、场景与对白。左右两侧都能定位分镜，重排保留这格的设定与对白。</p></li><li><strong>阅读并保存</strong><p>在阅读稿中审阅故事，保存到当前浏览器，并下载 JSON 备份。尚未支持漫画图片导出。</p></li></ol><p class="sample-art-disclosure">插画是为界面预先制作的样例，编辑文字不会调用 AI 服务。新 Logo 从橘猫与雕像的组合重新绘制，没有使用原照片。</p></template>
+    </dialog>
   </div>
 </template>

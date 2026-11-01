@@ -13,7 +13,8 @@ export const shotOptions = [
 ] as const;
 export type Step = 'characters' | 'story' | 'storyboard' | 'reader';
 export type StylePreset = typeof styleOptions[number]['id'];
-export interface Character { id: string; name: string; appearance: string; costume: string; traits: string }
+export interface CharacterDetails { age: string; gender: string; occupation: string; summary: string; backstory: string; notes: string }
+export interface Character { id: string; name: string; appearance: string; costume: string; traits: string; details?: CharacterDetails }
 export interface Dialogue { id: string; speakerId: string | null; kind: string; text: string }
 export interface Panel {
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
@@ -26,6 +27,13 @@ export interface ComicDraft {
   characters: Character[]; panels: Panel[];
 }
 export interface DraftStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
+
+// This separates browser draft spaces; it is not encryption or server-side authorization.
+export function accountDraftStorage(storage: DraftStorage | null, accountId?: string): DraftStorage | null {
+  if (!storage || !accountId) return storage;
+  const scoped = (key: string) => `${key}:account:${accountId}`;
+  return { getItem: key => storage.getItem(scoped(key)), setItem: (key, value) => storage.setItem(scoped(key), value) };
+}
 
 const template: ComicDraft = {
   schemaVersion: 1, id: fixture.project.id, title: fixture.project.title, storyBrief: fixture.project.storyBrief,
@@ -78,7 +86,9 @@ export function isDraft(value: unknown): value is ComicDraft {
   const ids = [draft.id, ...draft.characters.map(c => c.id), ...draft.panels.flatMap(p => [p.id, ...p.dialogues.map(d => d.id)])];
   if (ids.some(id => !/^[0-9a-f-]{36}$/.test(id)) || new Set(ids).size !== ids.length) return false;
   const characterIds = new Set(draft.characters.map(c => c.id));
-  return draft.title.length <= 80 && draft.storyBrief.length <= 1200 && draft.characters.every(c => c.name.length <= 40 && c.appearance.length <= 500 && c.costume.length <= 300 && c.traits.length <= 300)
+  return draft.title.length <= 80 && draft.storyBrief.length <= 1200 && draft.characters.every(c => c.name.length <= 40 && c.appearance.length <= 500 && c.costume.length <= 300 && c.traits.length <= 300
+      && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
+        && Object.entries({ age: 20, gender: 20, occupation: 80, summary: 120, backstory: 1200, notes: 1200 }).every(([key, max]) => typeof c.details![key as keyof CharacterDetails] === 'string' && c.details![key as keyof CharacterDetails].length <= max))))
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= 0 && p.sketchIndex < 8
       && p.characterIds.length > 0 && new Set(p.characterIds).size === p.characterIds.length && p.characterIds.every(id => characterIds.has(id))
       && [p.narrative, p.scene, p.angle, p.action, p.emotion, p.continuity].every(text => text.length <= 1000)

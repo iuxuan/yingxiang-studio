@@ -45,6 +45,15 @@
         "cwd": "${workspaceFolder}/backend"
       },
       "problemMatcher": []
+    },
+    {
+      "label": "映想：Go 账号服务",
+      "type": "shell",
+      "command": "set -a && source ../.env.local && set +a && go run ./cmd/migrate && go run ./cmd/api",
+      "options": {
+        "cwd": "${workspaceFolder}/backend"
+      },
+      "problemMatcher": []
     }
   ]
 }
