@@ -2,7 +2,7 @@
   "name": "yingxiang-studio",
   "version": "0.0.1",
   "private": true,
-  "description": "映想：基于 Vue 3 的中文 AI 图像创作工作室，当前提供明确标注的示例体验。",
+  "description": "映想漫画：角色、故事、分镜与阅读的 Vue 创作原型，Go 后端开发中。",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4173 --strictPort",
@@ -10,9 +10,23 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "check": "node --check src/composables/useStudio.mjs && node --check src/lib/generation.mjs && node --check src/lib/storage.mjs && node --check vite.config.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "vue-tsc --noEmit"
   },
-  "dependencies": { "vue": "3.5.44" },
-  "devDependencies": { "@vitejs/plugin-vue": "6.0.10", "vite": "8.3.5" },
-  "engines": { "node": "^22.18.0 || >=24.12.0" }
+  "dependencies": {
+    "konva": "10.9.0",
+    "pinia": "4.1.0",
+    "vue": "3.5.44",
+    "vue-konva": "4.0.1",
+    "vue-router": "5.4.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.10",
+    "typescript": "6.0.3",
+    "vite": "8.3.5",
+    "vue-tsc": "3.3.14"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  }
 }

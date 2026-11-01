@@ -9,3 +9,4 @@ dist/
 output/
 outputs/
 *.log
+.vscode/settings.json

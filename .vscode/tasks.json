@@ -1,0 +1,50 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "映想：前端开发",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "映想：启动开发数据库",
+      "type": "shell",
+      "command": "docker compose --env-file .env.local -f compose.dev.yaml up -d --wait",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "映想：停止开发数据库并保留数据",
+      "type": "shell",
+      "command": "docker compose --env-file .env.local -f compose.dev.yaml stop",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "映想：前端检查",
+      "type": "shell",
+      "command": "npm run typecheck && npm run check && npm test && npm run build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "映想：Go 环境自检",
+      "type": "shell",
+      "command": "set -a && source ../.env.local && set +a && go run ./cmd/envcheck",
+      "options": {
+        "cwd": "${workspaceFolder}/backend"
+      },
+      "problemMatcher": []
+    }
+  ]
+}
