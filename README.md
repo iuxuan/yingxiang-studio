@@ -93,3 +93,7 @@ npm run build
 ## 开发路线
 
 后续以 [漫画迭代看板](docs/漫画迭代看板.md) 为当前顺序，旧的 [每日迭代计划](docs/每日迭代计划.md) 保留为示例网站历史。每次交付一个可验收结果，记录真实验证和费用；没有创建自动开发或空提交日程。
+
+## 本开发副本的环境准备
+
+本机已克隆到独立 development/yingxiang-studio，新增前端依赖、backend Go 模块与环境自检、开发 Compose 和 VS Code 任务。见 [本地开发环境与操作记录](docs/本地开发环境与操作记录.md)。自检已实际连接本地 PG/Redis 并完成队列任务；漫画业务 API 仍待开发。本轮环境修改保留在 codex/dev-environment 本地分支，尚未提交或上传。
