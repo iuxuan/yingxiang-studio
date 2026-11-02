@@ -13,7 +13,7 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
       body: path === 'session' ? undefined : JSON.stringify(credentials ?? {}), signal: AbortSignal.timeout(10000),
     });
     const body = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(body?.error || '登录服务暂不可用，请确认本地 Go 服务已启动。');
+    if (!response.ok) throw Object.assign(new Error(body?.error || '登录服务暂不可用，请确认本地 Go 服务已启动。'), { status: response.status });
     if (!body || typeof body.csrfToken !== 'string' || (body.user !== null && (typeof body.user?.id !== 'string' || typeof body.user?.username !== 'string'))) throw new Error('登录服务响应不正确，请稍后重试。');
     return body;
   }
@@ -33,13 +33,35 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
     try {
       if (refreshing) await refreshing;
       if (!csrf) { await refresh(); if (!csrf) throw new Error(state.error); }
-      accept(await request(action, credentials));
+      let result: SessionResponse;
+      try { result = await request(action, credentials); }
+      catch (error) {
+        if (action === 'logout' || !(error instanceof Error) || !('status' in error) || !(error.status === 403 || error.status === 401 && error.message.includes('会话'))) throw error;
+        // Explicit login submission may recover an expired/rotated session without
+        // remounting the editor and dropping unsaved work before authentication succeeds.
+        csrf = (await request('session')).csrfToken;
+        result = await request(action, credentials);
+      }
+      accept(result);
       return true;
     } catch (error) {
       state.error = error instanceof Error ? error.message : '操作没有完成，请稍后再试。';
       return false;
     } finally { state.busy = false; }
   }
-  return { state, refresh, authenticate };
+  async function api(path: string, method: string, body: unknown, accountID: string, extra: Record<string, string> = {}) {
+    if (state.user?.id !== accountID || state.busy) throw new Error('账号状态已变化，请先完成登录操作。');
+    let response: Response;
+    try { response = await fetcher(path, {
+      method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10000),
+      headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrf, 'X-Account-ID': accountID, ...extra },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }); } catch { throw new Error('项目服务连接失败，当前修改仍保留。请确认本地服务已启动后重试。'); }
+    const value = await response.json().catch(() => null);
+    if (state.user?.id !== accountID) throw new Error('账号已切换，旧请求结果未应用。');
+    if (!response.ok) throw Object.assign(new Error(value?.error || '项目服务暂不可用，当前修改仍保留。'), { status: response.status });
+    return value;
+  }
+  return { state, refresh, authenticate, api };
 }
 export type AuthClient = ReturnType<typeof createAuthClient>;
