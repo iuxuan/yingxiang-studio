@@ -173,7 +173,6 @@ func (h *Handler) writeGuard() gin.HandlerFunc {
 			return
 		}
 		c.Set("session", session)
-		c.Next()
 	}
 }
 func readCredentials(c *gin.Context) (credentials, bool) {
@@ -274,3 +273,39 @@ func (h *Handler) login(c *gin.Context) {
 	h.finish(c, &account.User, nil)
 }
 func (h *Handler) logout(c *gin.Context) { h.finish(c, nil, nil) }
+
+// RequireUser applies the same session and write-source checks to business routes.
+func (h *Handler) RequireUser(write bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var session Session
+		if write {
+			h.writeGuard()(c)
+			if c.IsAborted() {
+				return
+			}
+			session = c.MustGet("session").(Session)
+		} else {
+			var err error
+			session, err = h.lookup(c)
+			if err != nil {
+				if errors.Is(err, ErrNotFound) {
+					fail(c, 401, "会话已失效，请重新登录。")
+				} else {
+					fail(c, 503, "账号服务暂不可用。")
+				}
+				return
+			}
+		}
+		if session.User == nil {
+			fail(c, 401, "请先登录后保存项目。")
+			return
+		}
+		if c.GetHeader("X-Account-ID") != session.User.ID {
+			fail(c, 409, "账号会话已变化，请备份当前修改后重新登录。")
+			return
+		}
+		c.Set("user", *session.User)
+		c.Next()
+	}
+}
+func CurrentUser(c *gin.Context) User { return c.MustGet("user").(User) }

@@ -6,3 +6,6 @@ import _ "embed"
 //
 //go:embed 00001_dev_identity.sql
 var IdentitySQL string
+
+//go:embed 00002_comic_projects.sql
+var ProjectSQL string

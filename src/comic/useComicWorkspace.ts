@@ -1,5 +1,8 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
-import { accountDraftStorage, createSampleDraft, loadDraft, movePanel, saveDraft, storyWarnings, type ComicDraft, type DraftStorage, type Panel, type Step } from './draft.ts';
+import { createProjectState } from '../projects/state.ts';
+import { createProjectClient } from '../projects/client.ts';
+import type { AuthClient } from '../auth/client.ts';
+import { accountDraftStorage, createSampleDraft, isDraft, loadDraft, movePanel, saveDraft, storyWarnings, type ComicDraft, type DraftStorage, type Panel, type Step } from './draft.ts';
 
 export const workflow = [
   { id: 'story' as Step, name: '构思与大纲', icon: 'note' },
@@ -22,16 +25,18 @@ function prepare(draft: ComicDraft) {
   return draft;
 }
 
-export function useComicWorkspace(accountId?: string) {
+export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   let storage: DraftStorage | null = null;
   try { storage = accountDraftStorage(window.localStorage, accountId); } catch { /* Keep editing available without persistence. */ }
   let loaded = loadDraft(storage), baseline = loaded.raw;
   let replaceApproved = loaded.status !== 'invalid';
+  const remote = accountId && auth ? createProjectState(createProjectClient(auth)) : null;
+  const projects = remote?.state;
   let active = true;
   const touched = ref(false);
   onActivated(() => { active = true; }); onDeactivated(() => { active = false; });
-  const draft = ref(prepare(loaded.draft));
-  const dirty = ref(loaded.status !== 'loaded');
+  const draft = ref(prepare(remote ? createSampleDraft() : loaded.draft));
+  const dirty = ref(!!remote || loaded.status !== 'loaded');
   const storageWarning = ref(loaded.status === 'invalid' ? '原草稿格式无法识别，已打开临时样例。原记录未被覆盖。' : loaded.status === 'unavailable' ? '本地存储不可用。请下载草稿备份，以保留当前修改。' : '');
   const message = ref('');
   const selectedId = ref(draft.value.panels[0]!.id);
@@ -48,10 +53,30 @@ export function useComicWorkspace(accountId?: string) {
   const current = computed(() => workflow.find(item => item.id === step.value)!);
   const currentIndex = computed(() => workflow.findIndex(item => item.id === step.value));
   const unsavedEdits = computed(() => dirty.value && touched.value);
+  const saving = computed(() => remote?.state.busy ?? false);
+  const saveLabel = computed(() => saving.value ? '正在处理…' : dirty.value ? '有未保存修改' : accountId && remote?.state.id ? `已保存到账号 · v${draft.value.version}` : '已保存到此浏览器');
+  const error = computed(() => storageWarning.value || projects?.error || '');
   watch(draft, () => { dirty.value = true; touched.value = true; message.value = ''; }, { deep: true, flush: 'sync' });
   function navigate(next: Step) { step.value = next; location.hash = `comic/${next}`; }
   function syncRoute() { step.value = readStep(); }
-  function save() {
+  async function save() {
+    if (remote) {
+      if (!remote.state.initialized || remote.state.busy) return;
+      if (!isDraft(draft.value)) { storageWarning.value = '漫画数据不完整，当前修改尚未保存。'; return; }
+      storageWarning.value = '';
+      const before = JSON.stringify(draft.value);
+      const result = await remote.save(JSON.parse(before));
+      if (!result) return;
+      // Edits made while a request is running must never be erased or marked saved.
+      if (JSON.stringify(draft.value) === JSON.stringify(result.snapshot)) {
+        draft.value = prepare(result.saved); dirty.value = false; touched.value = false;
+      } else {
+        draft.value.version = result.saved.version; draft.value.updatedAt = result.saved.updatedAt;
+        dirty.value = true; touched.value = true;
+      }
+      message.value = dirty.value ? '上次提交已保存；后续修改还未保存，请再次保存。' : '漫画已保存到当前账号。';
+      return;
+    }
     if (!replaceApproved) { ask('replace'); return; }
     const result = saveDraft(storage, draft.value, baseline);
     if (result.status === 'saved') {
@@ -61,9 +86,20 @@ export function useComicWorkspace(accountId?: string) {
       : result.status === 'invalid' ? '部分设定或角色关联超出支持范围，请检查后再保存。' : '保存失败，修改仍保留在页面中。请先下载草稿备份。';
   }
   function ask(action: typeof pending.value) { pending.value = action; modal.value?.showModal(); }
-  function confirmAction() {
+  async function confirmAction() {
     modal.value?.close();
     if (pending.value === 'replace') { replaceApproved = true; save(); return; }
+    if (remote) {
+      if (remote.state.busy) return;
+      if (pending.value === 'reload') {
+        if (remote.state.id) await openProject(remote.state.id, true);
+        else await initializeProjects();
+      } else {
+        remote.reset(); draft.value = prepare(createSampleDraft()); dirty.value = true; touched.value = true;
+        storageWarning.value = ''; resetSelection();
+      }
+      return;
+    }
     if (pending.value === 'reload') {
       loaded = loadDraft(storage); baseline = loaded.raw; replaceApproved = loaded.status !== 'invalid';
       draft.value = prepare(loaded.draft); dirty.value = loaded.status !== 'loaded';
@@ -75,6 +111,36 @@ export function useComicWorkspace(accountId?: string) {
     }
     touched.value = false; selectedId.value = draft.value.panels[0]!.id; characterId.value = draft.value.characters[0]!.id; navigate('characters');
   }
+  function resetSelection() { selectedId.value = draft.value.panels[0]!.id; characterId.value = draft.value.characters[0]!.id; }
+  async function openProject(id: string, confirmed = false) {
+    if (!remote || remote.state.busy) return false;
+    if (!confirmed && unsavedEdits.value && !window.confirm('打开项目会关闭当前未保存的修改。建议先保存或下载备份。确认继续？')) return false;
+    const next = await remote.load(id);
+    if (!next) return false;
+    remote.state.initialized = true;
+    draft.value = prepare(next); dirty.value = false; touched.value = false; storageWarning.value = ''; resetSelection();
+    message.value = '已打开账号中的漫画项目。'; return true;
+  }
+  async function initializeProjects() {
+    if (!remote) return;
+    const ok = await remote.refresh();
+    if (!ok) return;
+    if (remote.state.projects.length && !await openProject(remote.state.projects[0]!.id, true)) return;
+    remote.state.initialized = true;
+  }
+  // Previous browser-only account drafts remain recoverable and require an explicit import.
+  const hasLocalDraft = loaded.status === 'loaded';
+  async function importLocalDraft() {
+    if (!remote || remote.state.busy) return;
+    if (unsavedEdits.value && !window.confirm('载入旧本地稿会替换当前未保存修改，继续？')) return;
+    const local = loadDraft(storage);
+    if (local.status !== 'loaded') { storageWarning.value = '旧本地稿无法读取，原记录未改动。'; return; }
+    const next = JSON.parse(JSON.stringify(prepare(local.draft))) as ComicDraft;
+    next.id = crypto.randomUUID(); next.version = 1; next.updatedAt = new Date().toISOString();
+    remote.reset(); draft.value = next; dirty.value = true; touched.value = true; storageWarning.value = ''; resetSelection();
+    message.value = '旧本地稿已载入为新项目，点击保存后才会写入账号。';
+  }
+  if (remote) { storageWarning.value = ''; void initializeProjects(); }
   function download(text: string, filename: string) {
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click();
@@ -99,8 +165,8 @@ export function useComicWorkspace(accountId?: string) {
   function beforeUnload(event: BeforeUnloadEvent) { if (unsavedEdits.value) { event.preventDefault(); event.returnValue = ''; } }
   function keySave(event: KeyboardEvent) { if (active && (event.metaKey || event.ctrlKey) && event.key === 's') { event.preventDefault(); save(); } }
   window.addEventListener('hashchange', syncRoute); window.addEventListener('beforeunload', beforeUnload); window.addEventListener('keydown', keySave);
-  onBeforeUnmount(() => { window.removeEventListener('hashchange', syncRoute); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keySave); });
-  return { draft, dirty, unsavedEdits, storageWarning, message, selectedId, selected, selectedIndex, characterId, characterIndex, character, warnings,
+  onBeforeUnmount(() => { remote?.dispose(); window.removeEventListener('hashchange', syncRoute); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keySave); });
+  return { projects, saving, saveLabel, error, hasLocalDraft, importLocalDraft, openProject, refreshProjects: (more = false) => remote?.state.initialized ? remote.refresh(more) : initializeProjects(), draft, dirty, unsavedEdits, storageWarning, message, selectedId, selected, selectedIndex, characterId, characterIndex, character, warnings,
     modal, pending, step, current, currentIndex, navigate, save, ask, confirmAction, exportDraft, exportOriginal,
     selectPanel, selectCharacter, changeFormat, reorder, toggleCast, speakerName };
 }

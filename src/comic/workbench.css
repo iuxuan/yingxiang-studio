@@ -593,3 +593,24 @@
   .workbench-statusbar { height:27px; font-size:12px; }
   .account-dialog-brand p { font-size:18px; }
 }
+
+/* Account projects use the existing orange, ink and paper workbench palette. */
+.account-projects { margin-top:28px; padding-top:24px; border-top:1px solid #dce3ec; }
+.account-projects h3 { font-size:19px; }
+.account-projects .mini-section-heading > button { font-size:14px; color:#cf4c0a; }
+.account-project-row { display:flex; align-items:center; gap:13px; width:100%; padding:15px 12px; margin-top:10px; border:1px solid #dce3ec; border-radius:6px; text-align:left; }
+.account-project-row:hover,.account-project-row[aria-current=true] { background:#fff5ec; border-color:#ffab7a; }
+.account-project-row > span { flex:1; min-width:0; }
+.account-project-row strong { display:block; font-size:16px; overflow-wrap:anywhere; }
+.account-project-row small { display:block; font-size:13px; color:#6a7687; margin-top:5px; }
+.project-connection { background:#fff5ec; padding:10px 20px; font-size:15px; display:flex; gap:16px; }
+.project-connection button { text-decoration:underline; }
+.workbench-statusbar > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media(max-width:640px) {
+  .project-connection { padding:9px 12px; font-size:14px; }
+  .workbench-statusbar > span:last-child { display:block; }
+  .workbench-statusbar > span:first-child { display:none; }
+  .account-project-row { padding:13px 8px; }
+}
+.mobile-projects-trigger { display:none; }
+@media(max-width:640px) { .mobile-projects-trigger { display:grid; padding:5px; } }

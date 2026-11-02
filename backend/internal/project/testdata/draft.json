@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "id": "aba5a910-2812-40b5-935a-45c54626075a",
+  "title": "我与猫的加班之夜",
+  "storyBrief": "疲惫回家后，我的猫用一场小小颁奖给了我意外的安慰。",
+  "version": 1,
+  "updatedAt": "2026-11-02T00:00:00Z",
+  "stylePreset": "CN_COLOR_CLEARLINE",
+  "format": "VERTICAL_STRIP",
+  "direction": "TOP_TO_BOTTOM",
+  "characters": [
+    {
+      "id": "13272063-1fe0-4ca0-8e25-44750f7e4b1a",
+      "name": "阿青",
+      "appearance": "短黑发、戴圆眼镜的上班族",
+      "costume": "绿色外套、深色长裤",
+      "traits": "圆眼镜、短黑发、绿色外套",
+      "details": {
+        "age": "26",
+        "gender": "男",
+        "occupation": "漫画编辑",
+        "summary": "在日常里寻找故事",
+        "backstory": "测试用原创设定",
+        "notes": "保留眼镜"
+      }
+    },
+    {
+      "id": "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5",
+      "name": "橘子",
+      "appearance": "左耳有小缺口的橘猫",
+      "costume": "不穿服装",
+      "traits": "橘色条纹、左耳小缺口"
+    }
+  ],
+  "panels": [
+    {
+      "id": "cc70778e-2c81-4217-be8f-c066e6823e38",
+      "narrative": "交代疲惫归家",
+      "scene": "玄关，鞋架在门边",
+      "shot": "ESTABLISHING",
+      "angle": "室内平视门口",
+      "action": "阿青推开房门",
+      "emotion": "疲惫",
+      "characterIds": [
+        "13272063-1fe0-4ca0-8e25-44750f7e4b1a"
+      ],
+      "continuity": "门与鞋架位置固定，绿色外套不变",
+      "dialogues": [
+        {
+          "id": "9ddfae98-a5e7-47ce-851a-0bac2c60301f",
+          "speakerId": null,
+          "kind": "NARRATION",
+          "text": "又是加班的一天。"
+        }
+      ],
+      "sketchIndex": 0
+    },
+    {
+      "id": "e35f4778-874a-486d-a619-8722a26b65b5",
+      "narrative": "建立意外期待",
+      "scene": "客厅入口，与玄关相接",
+      "shot": "MEDIUM",
+      "angle": "阿青视角看向客厅",
+      "action": "橘猫端坐在客厅入口",
+      "emotion": "期待",
+      "characterIds": [
+        "13272063-1fe0-4ca0-8e25-44750f7e4b1a",
+        "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5"
+      ],
+      "continuity": "人物相互对视，橘猫左耳缺口保留",
+      "dialogues": [
+        {
+          "id": "f316fcec-6b58-478a-9ca9-2baec9417c9f",
+          "speakerId": "13272063-1fe0-4ca0-8e25-44750f7e4b1a",
+          "kind": "SPEECH",
+          "text": "你还没睡？"
+        }
+      ],
+      "sketchIndex": 1
+    },
+    {
+      "id": "0da0e3dd-8ff6-42af-84b7-9560acca53a7",
+      "narrative": "引导注意纸条",
+      "scene": "客厅入口，猫爪旁的纸条",
+      "shot": "EXTREME_CLOSE_UP",
+      "angle": "俯视猫爪和纸条",
+      "action": "猫爪按住一张纸",
+      "emotion": "郑重",
+      "characterIds": [
+        "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5"
+      ],
+      "continuity": "纸条文字由应用文字层呈现",
+      "dialogues": [
+        {
+          "id": "3a1c1edb-65aa-4571-ae04-9933158d3e9b",
+          "speakerId": null,
+          "kind": "SFX",
+          "text": "请坐"
+        }
+      ],
+      "sketchIndex": 2
+    },
+    {
+      "id": "b58259cc-91b7-4fc0-9bab-e38e096060bf",
+      "narrative": "延迟揭示",
+      "scene": "客厅沙发，同一茶几在前",
+      "shot": "MEDIUM",
+      "angle": "侧面平视",
+      "action": "阿青坐到沙发上",
+      "emotion": "疑惑",
+      "characterIds": [
+        "13272063-1fe0-4ca0-8e25-44750f7e4b1a",
+        "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5"
+      ],
+      "continuity": "交代从玄关进入客厅，不突然换场",
+      "dialogues": [
+        {
+          "id": "716d5649-23f3-4e90-9dd0-2bb0bc076552",
+          "speakerId": "13272063-1fe0-4ca0-8e25-44750f7e4b1a",
+          "kind": "SPEECH",
+          "text": "今天怎么这么正式？"
+        }
+      ],
+      "sketchIndex": 3
+    },
+    {
+      "id": "b0e3f308-d7fb-4075-8b19-ccb9b5378028",
+      "narrative": "反转揭示",
+      "scene": "客厅，沙发前",
+      "shot": "CLOSE_UP",
+      "angle": "正面略低视角",
+      "action": "橘猫举起纸制奖牌",
+      "emotion": "得意",
+      "characterIds": [
+        "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5"
+      ],
+      "continuity": "奖牌在猫爪中，耳朵特征一致",
+      "dialogues": [
+        {
+          "id": "ea82d2c9-a698-4ccc-8ede-d605bcf41f91",
+          "speakerId": "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5",
+          "kind": "SPEECH",
+          "text": "本月最佳铲屎官！"
+        }
+      ],
+      "sketchIndex": 4
+    },
+    {
+      "id": "bb1dad46-94ab-44bf-88d8-c51148618023",
+      "narrative": "呈现情绪变化",
+      "scene": "客厅沙发上",
+      "shot": "CLOSE_UP",
+      "angle": "平视脸部",
+      "action": "阿青露出笑容",
+      "emotion": "被理解的温暖",
+      "characterIds": [
+        "13272063-1fe0-4ca0-8e25-44750f7e4b1a"
+      ],
+      "continuity": "眼镜与发型不变，避免把角色换脸",
+      "dialogues": [
+        {
+          "id": "c8460e67-1056-4194-a288-86f7d0a0b666",
+          "speakerId": "13272063-1fe0-4ca0-8e25-44750f7e4b1a",
+          "kind": "SPEECH",
+          "text": "原来还有人记得我。"
+        }
+      ],
+      "sketchIndex": 5
+    },
+    {
+      "id": "ccf12b4f-a1b6-47f3-a8c8-937e6e4bbc41",
+      "narrative": "关系回报",
+      "scene": "客厅沙发边",
+      "shot": "MEDIUM",
+      "angle": "双人侧面平视",
+      "action": "阿青伸手摸橘猫的头",
+      "emotion": "放松",
+      "characterIds": [
+        "13272063-1fe0-4ca0-8e25-44750f7e4b1a",
+        "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5"
+      ],
+      "continuity": "手和猫的位置承接上格空间",
+      "dialogues": [
+        {
+          "id": "2abfd714-e5ad-4fc4-90b0-be8862d22fe4",
+          "speakerId": "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5",
+          "kind": "SPEECH",
+          "text": "奖励是今晚加餐。"
+        }
+      ],
+      "sketchIndex": 6
+    },
+    {
+      "id": "eac29653-efca-4319-8e17-0ef66ccb7665",
+      "narrative": "温暖落点",
+      "scene": "客厅沙发，柔和灯光",
+      "shot": "WIDE",
+      "angle": "稍远平视",
+      "action": "阿青与橘猫并坐",
+      "emotion": "安心",
+      "characterIds": [
+        "13272063-1fe0-4ca0-8e25-44750f7e4b1a",
+        "514fb3e4-7f98-4b60-8dfe-abf93fedb0b5"
+      ],
+      "continuity": "同一沙发、服装和猫的辨识特征",
+      "dialogues": [
+        {
+          "id": "e6e15e82-c30f-4ae7-8554-8b55e13bbdfc",
+          "speakerId": null,
+          "kind": "NARRATION",
+          "text": "今天，也算被好好接住了。"
+        }
+      ],
+      "sketchIndex": 7
+    }
+  ]
+}

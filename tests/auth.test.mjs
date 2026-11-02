@@ -76,3 +76,16 @@ test('访客与两个账号的浏览器草稿分开，切换后可恢复各自�
   assert.equal(loadDraft(accountDraftStorage(storage, 'b')).draft.title, '账号 B 的故事');
   assert.equal(accountDraftStorage(null, 'a'), null);
 });
+
+test('会话过期后的显式重新登录不会在验证成功前清空原账号与编辑器', async () => {
+  let sessions=0, attempts=0;
+  const auth=createAuthClient(async(url,options)=>{
+    if(url.endsWith('/session'))return response(++sessions===1?signedIn:{...guest,csrfToken:'renewed'});
+    if(++attempts===1)return response({error:'会话已失效'},401);
+    assert.equal(auth.state.user.id,'account-a');
+    assert.equal(options.headers['X-XSRF-TOKEN'],'renewed');
+    return response(signedIn);
+  });
+  await auth.refresh();assert.equal(await auth.authenticate('login',{username:'artist_a',password:'correct-password'}),true);
+  assert.equal(auth.state.user.id,'account-a');assert.equal(attempts,2);
+});

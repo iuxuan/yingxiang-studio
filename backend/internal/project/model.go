@@ -1,0 +1,137 @@
+// Package project implements the T03 eight-panel aggregate, not the future generation API.
+package project
+
+import (
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf16"
+
+	"github.com/google/uuid"
+)
+
+type Details struct {
+	Age        string `json:"age"`
+	Gender     string `json:"gender"`
+	Occupation string `json:"occupation"`
+	Summary    string `json:"summary"`
+	Backstory  string `json:"backstory"`
+	Notes      string `json:"notes"`
+}
+type Character struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Appearance string   `json:"appearance"`
+	Costume    string   `json:"costume"`
+	Traits     string   `json:"traits"`
+	Details    *Details `json:"details,omitempty"`
+}
+type Dialogue struct {
+	ID        string  `json:"id"`
+	SpeakerID *string `json:"speakerId"`
+	Kind      string  `json:"kind"`
+	Text      string  `json:"text"`
+}
+type Panel struct {
+	ID           string     `json:"id"`
+	Narrative    string     `json:"narrative"`
+	Scene        string     `json:"scene"`
+	Shot         string     `json:"shot"`
+	Angle        string     `json:"angle"`
+	Action       string     `json:"action"`
+	Emotion      string     `json:"emotion"`
+	CharacterIDs []string   `json:"characterIds"`
+	Continuity   string     `json:"continuity"`
+	Dialogues    []Dialogue `json:"dialogues"`
+	SketchIndex  int        `json:"sketchIndex"`
+}
+type Draft struct {
+	SchemaVersion int         `json:"schemaVersion"`
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	StoryBrief    string      `json:"storyBrief"`
+	Version       int64       `json:"version"`
+	UpdatedAt     string      `json:"updatedAt"`
+	StylePreset   string      `json:"stylePreset"`
+	Format        string      `json:"format"`
+	Direction     string      `json:"direction"`
+	Characters    []Character `json:"characters"`
+	Panels        []Panel     `json:"panels"`
+}
+
+func validID(id string) bool {
+	parsed, err := uuid.Parse(id)
+	return err == nil && parsed.String() == id
+}
+
+// Match JavaScript's string length so both boundaries agree for emoji as well as CJK.
+func fits(s string, limit int) bool {
+	return len(utf16.Encode([]rune(s))) <= limit && !strings.ContainsRune(s, 0)
+}
+func oneOf(s string, values ...string) bool {
+	for _, v := range values {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
+func (d Draft) Validate() error {
+	invalid := errors.New("漫画数据不完整或超出支持范围，请检查角色、分镜和对白。")
+	if d.SchemaVersion != 1 || d.Version < 1 || d.Version > 9007199254740990 || !validID(d.ID) || !fits(d.Title, 80) || strings.TrimSpace(d.Title) == "" || !fits(d.StoryBrief, 1200) {
+		return invalid
+	}
+	if _, err := time.Parse(time.RFC3339Nano, d.UpdatedAt); err != nil {
+		return invalid
+	}
+	if !oneOf(d.StylePreset, "CN_COLOR_CLEARLINE", "KR_COLOR_WEBTOON", "JP_MONO_TONE") || !oneOf(d.Format, "VERTICAL_STRIP", "PAGED") {
+		return invalid
+	}
+	if (d.Format == "VERTICAL_STRIP" && d.Direction != "TOP_TO_BOTTOM") || (d.Format == "PAGED" && !oneOf(d.Direction, "LEFT_TO_RIGHT", "RIGHT_TO_LEFT")) {
+		return invalid
+	}
+	if len(d.Characters) != 2 || len(d.Panels) != 8 {
+		return invalid
+	}
+	ids := map[string]bool{d.ID: true}
+	cast := map[string]bool{}
+	add := func(id string) bool {
+		if !validID(id) || ids[id] {
+			return false
+		}
+		ids[id] = true
+		return true
+	}
+	for _, c := range d.Characters {
+		if !add(c.ID) || !fits(c.Name, 40) || !fits(c.Appearance, 500) || !fits(c.Costume, 300) || !fits(c.Traits, 300) {
+			return invalid
+		}
+		cast[c.ID] = true
+		if x := c.Details; x != nil && (!fits(x.Age, 20) || !fits(x.Gender, 20) || !fits(x.Occupation, 80) || !fits(x.Summary, 120) || !fits(x.Backstory, 1200) || !fits(x.Notes, 1200)) {
+			return invalid
+		}
+	}
+	for _, p := range d.Panels {
+		if !add(p.ID) || p.SketchIndex < 0 || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
+			return invalid
+		}
+		for _, s := range []string{p.Narrative, p.Scene, p.Angle, p.Action, p.Emotion, p.Continuity} {
+			if !fits(s, 1000) {
+				return invalid
+			}
+		}
+		panelCast := map[string]bool{}
+		for _, id := range p.CharacterIDs {
+			if !cast[id] || panelCast[id] {
+				return invalid
+			}
+			panelCast[id] = true
+		}
+		for _, line := range p.Dialogues {
+			if !add(line.ID) || !oneOf(line.Kind, "NARRATION", "SPEECH", "SFX") || !fits(line.Text, 500) || (line.SpeakerID != nil && !panelCast[*line.SpeakerID]) {
+				return invalid
+			}
+		}
+	}
+	return nil
+}
