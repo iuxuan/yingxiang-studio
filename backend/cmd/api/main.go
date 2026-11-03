@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/devconfig"
+	"github.com/iuxuan/yingxiang-studio/backend/internal/generation"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/identity"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/project"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -49,7 +51,8 @@ func main() {
 	}
 	router := handler.Router()
 	project.Register(router, handler, project.Store{Pool: pool})
-	server := &http.Server{Addr: "127.0.0.1:8081", Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
+	generation.Register(router, handler, os.Getenv("PANEL_GENERATION_MODE"), "../output/panel-images", "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
+	server := &http.Server{Addr: "127.0.0.1:8081", Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 135 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
 		log.Fatal("cannot listen on 127.0.0.1:8081; verify that the port is available")

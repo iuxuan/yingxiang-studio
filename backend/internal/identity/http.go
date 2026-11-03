@@ -67,7 +67,11 @@ func (h *Handler) Router() *gin.Engine {
 	r.Use(gin.Recovery(), func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		c.Header("X-Content-Type-Options", "nosniff")
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+		timeout := 5 * time.Second
+		if c.Request.Method == http.MethodPost && c.FullPath() == "/api/panel-images" {
+			timeout = 125 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 		defer cancel()
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
@@ -300,7 +304,11 @@ func (h *Handler) RequireUser(write bool) gin.HandlerFunc {
 			fail(c, 401, "请先登录后保存项目。")
 			return
 		}
-		if c.GetHeader("X-Account-ID") != session.User.ID {
+		accountID := c.GetHeader("X-Account-ID")
+		if !write && c.FullPath() == "/api/panel-images/:accountID/:id" {
+			accountID = c.Param("accountID")
+		}
+		if accountID != session.User.ID {
 			fail(c, 409, "账号会话已变化，请备份当前修改后重新登录。")
 			return
 		}

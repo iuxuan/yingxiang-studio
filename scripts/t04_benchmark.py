@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import time
 from urllib.error import HTTPError, URLError
@@ -79,6 +80,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True, help="必须是不存在的新目录")
     parser.add_argument("--execute", action="store_true", help="明确授权发出真实付费请求")
     parser.add_argument("--budget-fen", type=int, help="已确认的本次预算（人民币分）")
+    parser.add_argument("--panel", choices=["P01", "P02", "P03"], action="append",
+                        help="仅运行指定分镜，可重复指定；默认运行全部三格")
     parser.add_argument("--hero", type=Path)
     parser.add_argument("--cat", type=Path)
     args = parser.parse_args()
@@ -86,6 +89,8 @@ def main():
     panels = fixture["panels"]
     if [p["id"] for p in panels] != ["P01", "P02", "P03"]:
         parser.error("测试包必须恰好包含 P01–P03")
+    if args.panel:
+        panels = [panel for panel in panels if panel["id"] in args.panel]
     estimate = PRICE_FEN * len(panels)
     refs = []
     key = ""
@@ -134,6 +139,13 @@ def main():
             entry.update(status="image_received", file=file.name, request_id=request_id, size=size)
         except HTTPError as error:
             entry.update(status="http_error_check_billing", http_status=error.code)
+            with error:
+                try:
+                    code = json.loads(error.read(8192))["error"]["code"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    code = None
+            if isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,100}", code):
+                entry["provider_error_code"] = code
         except (URLError, OSError, ValueError, TypeError, KeyError, AttributeError):
             entry["status"] = "failed_outcome_unknown"
         entry["elapsed_ms"] = round((time.monotonic() - start) * 1000)
@@ -141,7 +153,7 @@ def main():
         if entry["status"] != "image_received":
             print(f'{entry["id"]} 未完成：已停止，无自动重试；请核对账单与 {report}')
             return 1
-    print(f"已收到三格，等待人工评分及账单核对：{report}")
+    print(f"已收到 {len(panels)} 格，等待人工评分及账单核对：{report}")
     return 0
 
 

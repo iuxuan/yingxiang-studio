@@ -614,3 +614,24 @@
 }
 .mobile-projects-trigger { display:none; }
 @media(max-width:640px) { .mobile-projects-trigger { display:grid; padding:5px; } }
+
+.generated-tile {
+  background-image: none;
+  object-fit: contain;
+  display: block;
+}
+.script-preview .generated-tile { height: 100%; }
+.panel-generation {
+  border: 1px solid #d9dfe8;
+  border-radius: 6px;
+  padding: 14px;
+  margin-bottom: 20px;
+}
+.panel-generation p { margin: 8px 0; }
+.panel-candidate img {
+  display: block;
+  width: min(100%, 480px);
+  height: auto;
+  margin-bottom: 10px;
+}
+.panel-candidate .wb-button { margin-right: 8px; }
