@@ -16,9 +16,10 @@ export type StylePreset = typeof styleOptions[number]['id'];
 export interface CharacterDetails { age: string; gender: string; occupation: string; summary: string; backstory: string; notes: string }
 export interface Character { id: string; name: string; appearance: string; costume: string; traits: string; details?: CharacterDetails }
 export interface Dialogue { id: string; speakerId: string | null; kind: string; text: string }
+export interface GeneratedImage { id: string; source: "mock" | "ark" }
 export interface Panel {
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
-  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number;
+  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage;
 }
 export interface ComicDraft {
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
@@ -90,6 +91,9 @@ export function isDraft(value: unknown): value is ComicDraft {
       && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
         && Object.entries({ age: 20, gender: 20, occupation: 80, summary: 120, backstory: 1200, notes: 1200 }).every(([key, max]) => typeof c.details![key as keyof CharacterDetails] === 'string' && c.details![key as keyof CharacterDetails].length <= max))))
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= 0 && p.sketchIndex < 8
+      && (p.generatedImage === undefined || (p.generatedImage !== null && typeof p.generatedImage.id === "string"
+        && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(p.generatedImage.id)
+        && ["mock", "ark"].includes(p.generatedImage.source)))
       && p.characterIds.length > 0 && new Set(p.characterIds).size === p.characterIds.length && p.characterIds.every(id => characterIds.has(id))
       && [p.narrative, p.scene, p.angle, p.action, p.emotion, p.continuity].every(text => text.length <= 1000)
       && p.dialogues.length <= 8 && p.dialogues.every(d => ['NARRATION', 'SPEECH', 'SFX'].includes(d.kind) && d.text.length <= 500

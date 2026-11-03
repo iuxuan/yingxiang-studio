@@ -49,11 +49,11 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
       return false;
     } finally { state.busy = false; }
   }
-  async function api(path: string, method: string, body: unknown, accountID: string, extra: Record<string, string> = {}) {
+  async function api(path: string, method: string, body: unknown, accountID: string, extra: Record<string, string> = {}, timeoutMs = 10000) {
     if (state.user?.id !== accountID || state.busy) throw new Error('账号状态已变化，请先完成登录操作。');
     let response: Response;
     try { response = await fetcher(path, {
-      method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10000),
+      method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs),
       headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrf, 'X-Account-ID': accountID, ...extra },
       body: body === undefined ? undefined : JSON.stringify(body),
     }); } catch { throw new Error('项目服务连接失败，当前修改仍保留。请确认本地服务已启动后重试。'); }

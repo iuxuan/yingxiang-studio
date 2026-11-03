@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import type { Character, ComicDraft } from '../draft.ts';
 import AssetTile from './AssetTile.vue';
 import Icon from './WorkbenchIcon.vue';
+import LocalReferencePreview from './LocalReferencePreview.vue';
 const props = defineProps<{ character: Character; index: number; draft: ComicDraft }>();
 const emit = defineEmits<{ reference: [index: number]; next: [] }>();
 const tab = ref('core');
@@ -29,6 +30,7 @@ function editTraits() { tab.value = 'appearance'; setTimeout(() => traitsInput.v
       <div v-else-if="tab === 'appearance'" class="appearance-form"><div class="section-heading"><h2>外观与造型</h2><span>保持这一篇的角色辨识度</span></div><label>外观设定<textarea v-model="character.appearance" rows="3" maxlength="500" /></label><label>辨识特征<input ref="traitsInput" v-model="character.traits" maxlength="300" placeholder="用顿号分隔，例如：圆眼镜、短黑发"></label><label>服装与配色<textarea v-model="character.costume" rows="3" maxlength="300" /></label><p class="quiet-note">这些是你的创作设定。下方预设样例图用于展示参考方式，不会随文字修改而变化。</p></div>
       <div v-else-if="tab === 'relations'" class="relations-detail"><h2>故事里，TA 与谁相遇？</h2><div class="relation-summary"><AssetTile :index="index * 4" :label="character.name" portrait /><span>{{ character.name }} <Icon name="people" /></span><AssetTile :index="(index === 0 ? 1 : 0) * 4" :label="partner.name" portrait /><span>{{ partner.name }}</span></div><p>两位角色在 <strong>{{ sharedPanels }}</strong> 格分镜中共同出现。</p><div class="related-panel-chips"><span v-for="(panel, panelIndex) in draft.panels" :key="panel.id" :class="{ together: panel.characterIds.includes(character.id) && panel.characterIds.includes(partner.id) }">{{ String(panelIndex + 1).padStart(2, '0') }}</span></div><label>人物关系与制作备注<textarea v-model="details.notes" rows="5" maxlength="1200" placeholder="例如：彼此陪伴，起初不善表达，结尾用一个动作回应。" /></label></div>
       <div v-else class="notes-form"><h2>给后续制作留下线索</h2><label>角色制作备注<textarea v-model="details.notes" rows="9" maxlength="1200" placeholder="写下表情、动作、道具或对白方面需要保持的细节。" /></label><p class="quiet-note">备注与角色一同保存到草稿，切换角色和刷新后可以继续编辑。</p></div>
+      <LocalReferencePreview v-show="tab === 'appearance'" :name="character.name" />
       <section class="reference-gallery"><div class="mini-section-heading"><h2><Icon name="layers" :size="16" />造型与姿态参考 <span>预设样例</span></h2><span>{{ index === 0 ? '头像 · 侧面 · 背面 · 全身' : '头像 · 侧面 · 坐姿 · 动态' }}</span></div><div class="reference-tiles"><button v-for="n in 4" :key="n" :aria-label="`查看参考 ${n}`" @click="emit('reference', index * 4 + n - 1)"><AssetTile :index="index * 4 + n - 1" :label="`角色样例参考 ${n}`" /><span>{{ (index === 0 ? ['头像', '侧面', '背面', '全身'] : ['头像', '侧面', '坐姿', '动态'])[n - 1] }}</span></button></div></section>
     </div>
     <footer class="character-editor-footer"><div><span class="spark-symbol">✦</span><strong>让角色走进故事</strong><small>设定确定后，到分镜里看看 TA 的每一个瞬间。</small></div><button class="wb-button primary" @click="emit('next')">查看分镜 <Icon name="arrow" :size="15" /></button></footer>

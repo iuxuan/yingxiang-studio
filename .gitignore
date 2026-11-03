@@ -10,3 +10,5 @@ output/
 outputs/
 *.log
 .vscode/settings.json
+
+__pycache__/

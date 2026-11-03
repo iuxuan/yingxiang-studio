@@ -33,17 +33,22 @@ type Dialogue struct {
 	Text      string  `json:"text"`
 }
 type Panel struct {
-	ID           string     `json:"id"`
-	Narrative    string     `json:"narrative"`
-	Scene        string     `json:"scene"`
-	Shot         string     `json:"shot"`
-	Angle        string     `json:"angle"`
-	Action       string     `json:"action"`
-	Emotion      string     `json:"emotion"`
-	CharacterIDs []string   `json:"characterIds"`
-	Continuity   string     `json:"continuity"`
-	Dialogues    []Dialogue `json:"dialogues"`
-	SketchIndex  int        `json:"sketchIndex"`
+	ID             string          `json:"id"`
+	Narrative      string          `json:"narrative"`
+	Scene          string          `json:"scene"`
+	Shot           string          `json:"shot"`
+	Angle          string          `json:"angle"`
+	Action         string          `json:"action"`
+	Emotion        string          `json:"emotion"`
+	CharacterIDs   []string        `json:"characterIds"`
+	Continuity     string          `json:"continuity"`
+	Dialogues      []Dialogue      `json:"dialogues"`
+	GeneratedImage *GeneratedImage `json:"generatedImage,omitempty"`
+	SketchIndex    int             `json:"sketchIndex"`
+}
+type GeneratedImage struct {
+	ID     string `json:"id"`
+	Source string `json:"source"`
 }
 type Draft struct {
 	SchemaVersion int         `json:"schemaVersion"`
@@ -112,6 +117,9 @@ func (d Draft) Validate() error {
 		}
 	}
 	for _, p := range d.Panels {
+		if asset := p.GeneratedImage; asset != nil && (!validID(asset.ID) || !oneOf(asset.Source, "mock", "ark")) {
+			return invalid
+		}
 		if !add(p.ID) || p.SketchIndex < 0 || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
 			return invalid
 		}
