@@ -19,18 +19,24 @@ type Details struct {
 	Notes      string `json:"notes"`
 }
 type Character struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Appearance string   `json:"appearance"`
-	Costume    string   `json:"costume"`
-	Traits     string   `json:"traits"`
-	Details    *Details `json:"details,omitempty"`
+	ID              string             `json:"id"`
+	Name            string             `json:"name"`
+	Appearance      string             `json:"appearance"`
+	Costume         string             `json:"costume"`
+	Traits          string             `json:"traits"`
+	Details         *Details           `json:"details,omitempty"`
+	Versions        []CharacterVersion `json:"versions,omitempty"`
+	ActiveVersionID string             `json:"activeVersionId,omitempty"`
 }
 type Dialogue struct {
 	ID        string  `json:"id"`
 	SpeakerID *string `json:"speakerId"`
 	Kind      string  `json:"kind"`
 	Text      string  `json:"text"`
+}
+type PanelOutfit struct {
+	CharacterID string `json:"characterId"`
+	Costume     string `json:"costume"`
 }
 type Panel struct {
 	ID             string          `json:"id"`
@@ -44,11 +50,13 @@ type Panel struct {
 	Continuity     string          `json:"continuity"`
 	Dialogues      []Dialogue      `json:"dialogues"`
 	GeneratedImage *GeneratedImage `json:"generatedImage,omitempty"`
+	Outfits        []PanelOutfit   `json:"outfits,omitempty"`
 	SketchIndex    int             `json:"sketchIndex"`
 }
 type GeneratedImage struct {
-	ID     string `json:"id"`
-	Source string `json:"source"`
+	ID         string               `json:"id"`
+	Source     string               `json:"source"`
+	References []ReferenceSelection `json:"references,omitempty"`
 }
 type Draft struct {
 	SchemaVersion int         `json:"schemaVersion"`
@@ -57,6 +65,7 @@ type Draft struct {
 	StoryBrief    string      `json:"storyBrief"`
 	Version       int64       `json:"version"`
 	UpdatedAt     string      `json:"updatedAt"`
+	SamplePreset  string      `json:"samplePreset,omitempty"`
 	StylePreset   string      `json:"stylePreset"`
 	Format        string      `json:"format"`
 	Direction     string      `json:"direction"`
@@ -89,7 +98,7 @@ func (d Draft) Validate() error {
 	if _, err := time.Parse(time.RFC3339Nano, d.UpdatedAt); err != nil {
 		return invalid
 	}
-	if !oneOf(d.StylePreset, "CN_COLOR_CLEARLINE", "KR_COLOR_WEBTOON", "JP_MONO_TONE") || !oneOf(d.Format, "VERTICAL_STRIP", "PAGED") {
+	if !oneOf(d.SamplePreset, "", "campus-club") || !oneOf(d.StylePreset, "CN_COLOR_CLEARLINE", "KR_COLOR_WEBTOON", "JP_MONO_TONE") || !oneOf(d.Format, "VERTICAL_STRIP", "PAGED") {
 		return invalid
 	}
 	if (d.Format == "VERTICAL_STRIP" && d.Direction != "TOP_TO_BOTTOM") || (d.Format == "PAGED" && !oneOf(d.Direction, "LEFT_TO_RIGHT", "RIGHT_TO_LEFT")) {
@@ -107,18 +116,42 @@ func (d Draft) Validate() error {
 		ids[id] = true
 		return true
 	}
+	versionsByCharacter := map[string]map[string]bool{}
 	for _, c := range d.Characters {
 		if !add(c.ID) || !fits(c.Name, 40) || !fits(c.Appearance, 500) || !fits(c.Costume, 300) || !fits(c.Traits, 300) {
 			return invalid
 		}
 		cast[c.ID] = true
+		versions := map[string]bool{}
+		if len(c.Versions) > 12 {
+			return invalid
+		}
+		for _, v := range c.Versions {
+			if !add(v.ID) || !validID(v.ImageID) || (v.TurnaroundImageID != "" && !validID(v.TurnaroundImageID)) || !fits(v.Name, 40) || !fits(v.Appearance, 500) || !fits(v.Costume, 300) || !fits(v.Traits, 300) {
+				return invalid
+			}
+			versions[v.ID] = true
+		}
+		if c.ActiveVersionID != "" && !versions[c.ActiveVersionID] {
+			return invalid
+		}
+		versionsByCharacter[c.ID] = versions
 		if x := c.Details; x != nil && (!fits(x.Age, 20) || !fits(x.Gender, 20) || !fits(x.Occupation, 80) || !fits(x.Summary, 120) || !fits(x.Backstory, 1200) || !fits(x.Notes, 1200)) {
 			return invalid
 		}
 	}
 	for _, p := range d.Panels {
-		if asset := p.GeneratedImage; asset != nil && (!validID(asset.ID) || !oneOf(asset.Source, "mock", "ark")) {
-			return invalid
+		if asset := p.GeneratedImage; asset != nil {
+			if !validID(asset.ID) || !oneOf(asset.Source, "mock", "ark") || len(asset.References) > 2 {
+				return invalid
+			}
+			seen := map[string]bool{}
+			for _, ref := range asset.References {
+				if seen[ref.CharacterID] || !versionsByCharacter[ref.CharacterID][ref.VersionID] {
+					return invalid
+				}
+				seen[ref.CharacterID] = true
+			}
 		}
 		if !add(p.ID) || p.SketchIndex < 0 || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
 			return invalid
@@ -127,6 +160,16 @@ func (d Draft) Validate() error {
 			if !fits(s, 1000) {
 				return invalid
 			}
+		}
+		if len(p.Outfits) > len(d.Characters) {
+			return invalid
+		}
+		outfits := map[string]bool{}
+		for _, outfit := range p.Outfits {
+			if outfits[outfit.CharacterID] || !cast[outfit.CharacterID] || !fits(outfit.Costume, 300) {
+				return invalid
+			}
+			outfits[outfit.CharacterID] = true
 		}
 		panelCast := map[string]bool{}
 		for _, id := range p.CharacterIDs {

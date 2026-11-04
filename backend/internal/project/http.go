@@ -12,6 +12,7 @@ import (
 )
 
 func Register(r *gin.Engine, auth *identity.Handler, store Store) {
+	registerReferences(r, auth, store)
 	r.GET("/api/projects", auth.RequireUser(false), func(c *gin.Context) {
 		var cursor *Cursor
 		if raw := c.Query("cursor"); raw != "" {
@@ -88,6 +89,8 @@ func Register(r *gin.Engine, auth *identity.Handler, store Store) {
 }
 func respondError(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, ErrMissingReferenceFile), errors.Is(err, ErrVersionHistoryChanged):
+		c.JSON(422, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNotFound):
 		c.JSON(404, gin.H{"error": "项目不存在或无权访问。"})
 	case errors.Is(err, ErrConflict):

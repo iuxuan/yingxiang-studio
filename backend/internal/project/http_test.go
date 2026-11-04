@@ -173,6 +173,7 @@ func TestProjectLifecycleIsolationAndConflicts(t *testing.T) {
 	a := register(t, r, "artist_a")
 	b := register(t, r, "artist_b")
 	d := fixture(t)
+	d.SamplePreset = "campus-club"
 	status(t, call(r, actor{}, "GET", "/api/projects", nil), 401)
 	status(t, call(r, actor{}, "POST", "/api/projects", d), 401)
 	saved := readDraft(t, call(r, a, "POST", "/api/projects", d))

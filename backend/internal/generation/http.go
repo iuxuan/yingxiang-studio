@@ -21,20 +21,18 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/identity"
+	"github.com/iuxuan/yingxiang-studio/backend/internal/project"
 )
 
 const maxImageBytes = 12 << 20
 
-func Register(router *gin.Engine, auth *identity.Handler, mode, root, atlas, key string) {
+func Register(router *gin.Engine, auth *identity.Handler, projects project.Store, mode, root, atlas, key string) {
 	var mu sync.Mutex
 	liveAttempted := false
-	var demo image.Image
+	var demo, campus image.Image
 	if mode == "mock" {
-		file, err := os.Open(atlas)
-		if err == nil {
-			demo, _, _ = image.Decode(file)
-			_ = file.Close()
-		}
+		demo = loadAtlas(atlas)
+		campus = loadAtlas(filepath.Join(filepath.Dir(atlas), "campus-club-atlas.jpg"))
 	}
 
 	router.GET("/api/panel-images/:accountID/:id", auth.RequireUser(false), func(c *gin.Context) {
@@ -59,16 +57,31 @@ func Register(router *gin.Engine, auth *identity.Handler, mode, root, atlas, key
 			c.JSON(503, gin.H{"error": "单格生成未启用。请在本地 Go 服务配置生成模式。"})
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10)
 		var input struct {
-			Prompt string `json:"prompt"`
-			Sketch int    `json:"sketchIndex"`
+			Prompt             string                       `json:"prompt"`
+			Sketch             int                          `json:"sketchIndex"`
+			SamplePreset       string                       `json:"samplePreset"`
+			ProjectID          string                       `json:"projectId"`
+			PanelID            string                       `json:"panelId"`
+			References         []project.ReferenceSelection `json:"references"`
+			UseSavedReferences bool                         `json:"useSavedReferences"`
 		}
 		if c.ShouldBindJSON(&input) != nil || strings.TrimSpace(input.Prompt) == "" || input.Sketch < 0 || input.Sketch > 7 {
 			c.JSON(400, gin.H{"error": "请检查当前分镜的内容。"})
 			return
 		}
-		dir := filepath.Join(root, identity.CurrentUser(c).ID)
+		owner := identity.CurrentUser(c).ID
+		var references []string
+		if input.UseSavedReferences || len(input.References) > 0 {
+			var err error
+			references, err = projects.ResolveReferences(c.Request.Context(), owner, input.ProjectID, input.PanelID, input.References)
+			if err != nil {
+				c.JSON(409, gin.H{"error": "请先保存当前项目、角色版本和分镜出场设置，再生成图片。"})
+				return
+			}
+		}
+		dir := filepath.Join(root, owner)
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			c.JSON(503, gin.H{"error": "图片保存目录不可用。"})
 			return
@@ -84,9 +97,13 @@ func Register(router *gin.Engine, auth *identity.Handler, mode, root, atlas, key
 			}
 			liveAttempted = true
 			mu.Unlock()
-			data, err = generate(c.Request, key, input.Prompt)
+			data, err = generate(c.Request, key, input.Prompt, references)
 		} else {
-			data, err = sample(demo, input.Sketch)
+			atlas := demo
+			if input.SamplePreset == "campus-club" {
+				atlas = campus
+			}
+			data, err = sample(atlas, input.Sketch)
 		}
 		if err != nil {
 			c.JSON(502, gin.H{"error": err.Error()})
@@ -97,8 +114,22 @@ func Register(router *gin.Engine, auth *identity.Handler, mode, root, atlas, key
 			c.JSON(503, gin.H{"error": "图片保存失败，请先核对调用用量。"})
 			return
 		}
-		c.JSON(201, gin.H{"id": id, "source": mode})
+		result := gin.H{"id": id, "source": mode}
+		if len(input.References) > 0 {
+			result["references"] = input.References
+		}
+		c.JSON(201, result)
 	})
+}
+
+func loadAtlas(path string) image.Image {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	atlas, _, _ := image.Decode(file)
+	return atlas
 }
 
 func sample(atlas image.Image, index int) ([]byte, error) {
@@ -115,11 +146,15 @@ func sample(atlas image.Image, index int) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-func generate(in *http.Request, key, prompt string) ([]byte, error) {
-	payload, _ := json.Marshal(map[string]any{
+func generate(in *http.Request, key, prompt string, references []string) ([]byte, error) {
+	parameters := map[string]any{
 		"model": "doubao-seedream-5-0-flash-260915", "prompt": prompt, "size": "1792x1344",
 		"response_format": "b64_json", "watermark": true,
-	})
+	}
+	if len(references) > 0 {
+		parameters["image"] = references
+	}
+	payload, _ := json.Marshal(parameters)
 	req, err := http.NewRequestWithContext(in.Context(), http.MethodPost,
 		"https://ark.cn-beijing.volces.com/api/v3/images/generations", bytes.NewReader(payload))
 	if err != nil {
