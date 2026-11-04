@@ -16,7 +16,10 @@ var ErrNotFound = errors.New("project not found")
 var ErrConflict = errors.New("revision conflict")
 var ErrCreateConflict = errors.New("creation request differs")
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool          *pgxpool.Pool
+	ReferenceRoot string
+}
 type Summary struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
@@ -71,6 +74,7 @@ func read(ctx context.Context, tx pgx.Tx, owner, id string) (Draft, error) {
 	d.SchemaVersion = 1
 	d.UpdatedAt = updated.UTC().Format(time.RFC3339Nano)
 	d.StoryBrief = meta.StoryBrief
+	d.SamplePreset = meta.SamplePreset
 	d.StylePreset = meta.StylePreset
 	d.Format = meta.Format
 	d.Direction = meta.Direction
@@ -157,11 +161,12 @@ func contents(ctx context.Context, tx pgx.Tx, d Draft) error {
 }
 func settings(d Draft) []byte {
 	data, _ := json.Marshal(struct {
-		StoryBrief  string `json:"storyBrief"`
-		StylePreset string `json:"stylePreset"`
-		Format      string `json:"format"`
-		Direction   string `json:"direction"`
-	}{d.StoryBrief, d.StylePreset, d.Format, d.Direction})
+		StoryBrief   string `json:"storyBrief"`
+		SamplePreset string `json:"samplePreset,omitempty"`
+		StylePreset  string `json:"stylePreset"`
+		Format       string `json:"format"`
+		Direction    string `json:"direction"`
+	}{d.StoryBrief, d.SamplePreset, d.StylePreset, d.Format, d.Direction})
 	return data
 }
 func (s Store) Save(ctx context.Context, owner string, d Draft, create bool) (Draft, error) {
@@ -212,6 +217,9 @@ func (s Store) Save(ctx context.Context, owner string, d Draft, create bool) (Dr
 			}
 			return Draft{}, ErrConflict
 		}
+	}
+	if err = s.validateReferenceHistory(ctx, tx, owner, d, create); err != nil {
+		return Draft{}, err
 	}
 	if err = contents(ctx, tx, d); err != nil {
 		return Draft{}, err

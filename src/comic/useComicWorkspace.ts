@@ -1,8 +1,9 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
+import { createCampusSampleDraft } from './campusSample.ts';
 import { createProjectState } from '../projects/state.ts';
 import { createProjectClient } from '../projects/client.ts';
 import type { AuthClient } from '../auth/client.ts';
-import { accountDraftStorage, createSampleDraft, isDraft, loadDraft, movePanel, saveDraft, storyWarnings, type ComicDraft, type DraftStorage, type Panel, type Step } from './draft.ts';
+import { accountDraftStorage, isDraft, loadDraft, movePanel, saveDraft, storyWarnings, type ComicDraft, type DraftStorage, type Panel, type Step } from './draft.ts';
 
 export const workflow = [
   { id: 'story' as Step, name: '构思与大纲', icon: 'note' },
@@ -35,7 +36,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   let active = true;
   const touched = ref(false);
   onActivated(() => { active = true; }); onDeactivated(() => { active = false; });
-  const draft = ref(prepare(remote ? createSampleDraft() : loaded.draft));
+  const draft = ref(prepare(remote ? createCampusSampleDraft() : loaded.draft));
   const dirty = ref(!!remote || loaded.status !== 'loaded');
   const storageWarning = ref(loaded.status === 'invalid' ? '原草稿格式无法识别，已打开临时样例。原记录未被覆盖。' : loaded.status === 'unavailable' ? '本地存储不可用。请下载草稿备份，以保留当前修改。' : '');
   const message = ref('');
@@ -95,7 +96,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
         if (remote.state.id) await openProject(remote.state.id, true);
         else await initializeProjects();
       } else {
-        remote.reset(); draft.value = prepare(createSampleDraft()); dirty.value = true; touched.value = true;
+        remote.reset(); draft.value = prepare(createCampusSampleDraft()); dirty.value = true; touched.value = true;
         storageWarning.value = ''; resetSelection();
       }
       return;
@@ -106,7 +107,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
       storageWarning.value = ['loaded', 'empty'].includes(loaded.status) ? '' : '本地记录仍无法读取。临时样例不会自动覆盖原记录。';
       message.value = loaded.status === 'loaded' ? '已重新读取本地草稿。' : '已打开临时样例。';
     } else {
-      draft.value = prepare(createSampleDraft()); replaceApproved = true; dirty.value = true;
+      draft.value = prepare(createCampusSampleDraft()); replaceApproved = true; dirty.value = true;
       storageWarning.value = ''; message.value = '已新建样例。再次保存时才会替换本地记录。';
     }
     touched.value = false; selectedId.value = draft.value.panels[0]!.id; characterId.value = draft.value.characters[0]!.id; navigate('characters');

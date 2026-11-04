@@ -635,3 +635,15 @@
   margin-bottom: 10px;
 }
 .panel-candidate .wb-button { margin-right: 8px; }
+.campus-tile { background-image: url('/assets/comic/campus-club-atlas.jpg'); }
+
+.webtoon-reader {
+  background: #fffcf8;
+}
+.webtoon-reader .reader-page {
+  gap: clamp(42px, 8vw, 88px);
+  margin-bottom: clamp(42px, 8vw, 88px);
+}
+.webtoon-reader .reader-illustration {
+  border-color: #e7ddd1;
+}

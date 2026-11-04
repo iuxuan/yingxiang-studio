@@ -1,9 +1,11 @@
 import fixture from '../../docs/examples/eight-panel-storyboard.json' with { type: 'json' };
 
+import { createCampusSampleDraft } from './campusSample.ts';
+
 export const STORAGE_KEY = 'yingxiang:comic-draft:v1';
 export const styleOptions = [
   { id: 'CN_COLOR_CLEARLINE', name: '国漫 · 清线彩色', note: '清楚线稿，温暖日常', mark: '彩' },
-  { id: 'KR_COLOR_WEBTOON', name: '韩漫 · 竖屏彩漫', note: '细腻情绪，滚动节奏', mark: '条' },
+  { id: 'KR_COLOR_WEBTOON', name: '韩漫 · 竖屏彩漫', note: '细线勾勒，清晰色块，靠眼神和姿态表现情绪', mark: '条' },
   { id: 'JP_MONO_TONE', name: '日漫 · 黑白页漫', note: '黑白对比，分格叙事', mark: '墨' },
 ] as const;
 export const shotOptions = [
@@ -14,15 +16,28 @@ export const shotOptions = [
 export type Step = 'characters' | 'story' | 'storyboard' | 'reader';
 export type StylePreset = typeof styleOptions[number]['id'];
 export interface CharacterDetails { age: string; gender: string; occupation: string; summary: string; backstory: string; notes: string }
-export interface Character { id: string; name: string; appearance: string; costume: string; traits: string; details?: CharacterDetails }
+export interface CharacterLook { name: string; appearance: string; costume: string; traits: string }
+export interface CharacterVersion extends CharacterLook { id: string; imageId: string; turnaroundImageId?: string }
+export interface Character extends CharacterLook {
+  id: string; details?: CharacterDetails; versions?: CharacterVersion[]; activeVersionId?: string;
+}
+export function characterReferenceURL(account: string, project: string, character: string, image: string) {
+  return `/api/character-references/${account}/${project}/${character}/${image}`;
+}
+export interface ReferenceSelection { characterId: string; versionId: string }
+export function activeCharacterVersion(character: Character) {
+  return character.versions?.find(version => version.id === character.activeVersionId);
+}
 export interface Dialogue { id: string; speakerId: string | null; kind: string; text: string }
-export interface GeneratedImage { id: string; source: "mock" | "ark" }
+export interface GeneratedImage { id: string; source: "mock" | "ark"; references?: ReferenceSelection[] }
+export interface PanelOutfit { characterId: string; costume: string }
 export interface Panel {
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
-  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage;
+  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[];
 }
 export interface ComicDraft {
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
+  samplePreset?: 'campus-club';
   stylePreset: StylePreset; format: 'VERTICAL_STRIP' | 'PAGED';
   direction: 'TOP_TO_BOTTOM' | 'LEFT_TO_RIGHT' | 'RIGHT_TO_LEFT';
   characters: Character[]; panels: Panel[];
@@ -77,23 +92,65 @@ function matchesShape(value: unknown, example: unknown): boolean {
   return Object.entries(example as Record<string, unknown>).every(([key, item]) => matchesShape((value as Record<string, unknown>)[key], item));
 }
 
+export const isUUID = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
+function validCharacterVersions(character: Character, ids: Set<string>) {
+  const versions = character.versions;
+  if (versions !== undefined) {
+    if (!Array.isArray(versions) || versions.length > 12) return false;
+    for (const version of versions) {
+      if (!version || !isUUID(version.id) || ids.has(version.id) || !isUUID(version.imageId)
+          || (version.turnaroundImageId !== undefined && !isUUID(version.turnaroundImageId))) return false;
+      const fields = { name: 40, appearance: 500, costume: 300, traits: 300 } as const;
+      if (!Object.entries(fields).every(([key, max]) => {
+        const value = version[key as keyof CharacterLook];
+        return typeof value === 'string' && value.length <= max && !value.includes('\0');
+      })) return false;
+      ids.add(version.id);
+    }
+  }
+  return character.activeVersionId === undefined ||
+    (isUUID(character.activeVersionId) && !!activeCharacterVersion(character));
+}
+
+function validGeneratedImage(asset: GeneratedImage | undefined, characters: Character[]) {
+  if (asset === undefined) return true;
+  if (!asset || !isUUID(asset.id) || !['mock', 'ark'].includes(asset.source)) return false;
+  if (asset.references === undefined) return true;
+  if (!Array.isArray(asset.references) || asset.references.length > 2) return false;
+  const used = new Set<string>();
+  return asset.references.every(reference => {
+    if (!reference || used.has(reference.characterId)) return false;
+    const character = characters.find(ch => ch.id === reference.characterId);
+    if (!character?.versions?.some(version => version.id === reference.versionId)) return false;
+    used.add(reference.characterId);
+    return true;
+  });
+}
+
 export function isDraft(value: unknown): value is ComicDraft {
   if (!matchesShape(value, template)) return false;
   const draft = value as ComicDraft;
   if (draft.schemaVersion !== 1 || !Number.isSafeInteger(draft.version) || draft.version < 1 || !Number.isFinite(Date.parse(draft.updatedAt))) return false;
+  if (draft.samplePreset !== undefined && draft.samplePreset !== 'campus-club') return false;
   if (!styleOptions.some(style => style.id === draft.stylePreset) || !['VERTICAL_STRIP', 'PAGED'].includes(draft.format)) return false;
   if (draft.format === 'VERTICAL_STRIP' ? draft.direction !== 'TOP_TO_BOTTOM' : !['LEFT_TO_RIGHT', 'RIGHT_TO_LEFT'].includes(draft.direction)) return false;
   if (draft.characters.length !== 2 || draft.panels.length !== 8) return false;
   const ids = [draft.id, ...draft.characters.map(c => c.id), ...draft.panels.flatMap(p => [p.id, ...p.dialogues.map(d => d.id)])];
   if (ids.some(id => !/^[0-9a-f-]{36}$/.test(id)) || new Set(ids).size !== ids.length) return false;
+  const usedIds = new Set(ids);
+  if (!draft.characters.every(character => validCharacterVersions(character, usedIds))) return false;
   const characterIds = new Set(draft.characters.map(c => c.id));
   return draft.title.length <= 80 && draft.storyBrief.length <= 1200 && draft.characters.every(c => c.name.length <= 40 && c.appearance.length <= 500 && c.costume.length <= 300 && c.traits.length <= 300
       && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
         && Object.entries({ age: 20, gender: 20, occupation: 80, summary: 120, backstory: 1200, notes: 1200 }).every(([key, max]) => typeof c.details![key as keyof CharacterDetails] === 'string' && c.details![key as keyof CharacterDetails].length <= max))))
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= 0 && p.sketchIndex < 8
-      && (p.generatedImage === undefined || (p.generatedImage !== null && typeof p.generatedImage.id === "string"
-        && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(p.generatedImage.id)
-        && ["mock", "ark"].includes(p.generatedImage.source)))
+      && validGeneratedImage(p.generatedImage, draft.characters)
+      && (p.outfits === undefined || (Array.isArray(p.outfits) && p.outfits.length <= draft.characters.length
+        && p.outfits.every(outfit => outfit && characterIds.has(outfit.characterId)
+          && typeof outfit.costume === 'string' && outfit.costume.length <= 300 && !outfit.costume.includes('\0'))
+        && new Set(p.outfits.map(outfit => outfit.characterId)).size === p.outfits.length))
       && p.characterIds.length > 0 && new Set(p.characterIds).size === p.characterIds.length && p.characterIds.every(id => characterIds.has(id))
       && [p.narrative, p.scene, p.angle, p.action, p.emotion, p.continuity].every(text => text.length <= 1000)
       && p.dialogues.length <= 8 && p.dialogues.every(d => ['NARRATION', 'SPEECH', 'SFX'].includes(d.kind) && d.text.length <= 500
@@ -106,16 +163,16 @@ export function loadDraft(storage: DraftStorage | null) {
     if (!storage) throw new Error('Storage unavailable');
     raw = storage.getItem(STORAGE_KEY);
   } catch {
-    return { draft: createSampleDraft(), raw: null, status: 'unavailable' as const };
+    return { draft: createCampusSampleDraft(), raw: null, status: 'unavailable' as const };
   }
-  if (raw === null) return { draft: createSampleDraft(), raw, status: 'empty' as const };
+  if (raw === null) return { draft: createCampusSampleDraft(), raw, status: 'empty' as const };
   try {
     if (raw.length > 150_000) throw new Error('Draft too large');
     const draft: unknown = JSON.parse(raw);
-    if (!isDraft(draft)) return { draft: createSampleDraft(), raw, status: 'invalid' as const };
+    if (!isDraft(draft)) return { draft: createCampusSampleDraft(), raw, status: 'invalid' as const };
     return { draft, raw, status: 'loaded' as const };
   } catch {
-    return { draft: createSampleDraft(), raw, status: 'invalid' as const };
+    return { draft: createCampusSampleDraft(), raw, status: 'invalid' as const };
   }
 }
 

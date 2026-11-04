@@ -50,8 +50,9 @@ func main() {
 		log.Fatal("cannot initialize account service")
 	}
 	router := handler.Router()
-	project.Register(router, handler, project.Store{Pool: pool})
-	generation.Register(router, handler, os.Getenv("PANEL_GENERATION_MODE"), "../output/panel-images", "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
+	projects := project.Store{Pool: pool, ReferenceRoot: "../output/character-references"}
+	project.Register(router, handler, projects)
+	generation.Register(router, handler, projects, os.Getenv("PANEL_GENERATION_MODE"), "../output/panel-images", "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
 	server := &http.Server{Addr: "127.0.0.1:8081", Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 135 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {

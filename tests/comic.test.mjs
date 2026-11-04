@@ -29,6 +29,19 @@ test('每份样例使用独立 ID，八格角色和对白关联完整', () => {
   assert.equal(b.characters[0].name, '阿青');
 });
 
+test('新草稿使用韩漫校园样例，旧作品按原内容恢复', () => {
+  const storage = memory(), sample = loadDraft(storage).draft;
+  assert.equal(sample.samplePreset, 'campus-club');
+  assert.equal(sample.stylePreset, 'KR_COLOR_WEBTOON');
+  assert.equal(sample.format, 'VERTICAL_STRIP');
+  assert.deepEqual(storyWarnings(sample), []);
+  assert.equal(saveDraft(storage, sample, null).status, 'saved');
+  assert.equal(loadDraft(storage).draft.samplePreset, 'campus-club');
+
+  const previous = createSampleDraft();
+  assert.deepEqual(loadDraft(memory(JSON.stringify(previous))).draft, previous);
+});
+
 test('编辑、重排、保存与重开保留所有字段和稳定 ID', () => {
   const storage = memory(), draft = createSampleDraft();
   const panel = draft.panels[0], originalId = panel.id;

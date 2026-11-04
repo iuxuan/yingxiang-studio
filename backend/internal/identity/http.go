@@ -305,7 +305,7 @@ func (h *Handler) RequireUser(write bool) gin.HandlerFunc {
 			return
 		}
 		accountID := c.GetHeader("X-Account-ID")
-		if !write && c.FullPath() == "/api/panel-images/:accountID/:id" {
+		if !write && c.Param("accountID") != "" {
 			accountID = c.Param("accountID")
 		}
 		if accountID != session.User.ID {
