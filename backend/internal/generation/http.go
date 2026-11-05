@@ -29,10 +29,11 @@ const maxImageBytes = 12 << 20
 func Register(router *gin.Engine, auth *identity.Handler, projects project.Store, mode, root, atlas, key string) {
 	var mu sync.Mutex
 	liveAttempted := false
-	var demo, campus image.Image
+	var demo, campus, campus3D image.Image
 	if mode == "mock" {
 		demo = loadAtlas(atlas)
 		campus = loadAtlas(filepath.Join(filepath.Dir(atlas), "campus-club-atlas.jpg"))
+		campus3D = loadAtlas(filepath.Join(filepath.Dir(atlas), "campus-club-3d-atlas.png"))
 	}
 
 	router.GET("/api/panel-images/:accountID/:id", auth.RequireUser(false), func(c *gin.Context) {
@@ -102,6 +103,9 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 			atlas := demo
 			if input.SamplePreset == "campus-club" {
 				atlas = campus
+			}
+			if input.SamplePreset == "campus-club-3d" {
+				atlas = campus3D
 			}
 			data, err = sample(atlas, input.Sketch)
 		}

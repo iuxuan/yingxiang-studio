@@ -13,6 +13,31 @@
       "prompt": "Use case: illustration-story. Asset: one square professional black-and-white manga illustration ATLAS for a comic editor demo. The attached UI screenshot is only a reference for the crisp, attractive INK ART in its thumbnails; do not draw any interface or text. Produce exactly SIXTEEN evenly sized square tiles in a perfectly aligned 4-column by 4-row grid, edge-to-edge no gutters no borders no labels, each tile independently framed with subjects centered and modest safe margins. Clean elegant Japanese slice-of-life manga ink, white paper, black hair, fine hatching, gray screentones, editorial quality. Consistent ORIGINAL main character: kind young East Asian man, short slightly tousled dark hair, round black glasses, collared casual jacket over T-shirt. Consistent companion: domestic tabby cat with small nick in left ear. All grayscale, no colors. ROW 1 character reference: tile1 main man's 3/4 head portrait looking right; tile2 his side head portrait; tile3 back view head/shoulders; tile4 his full-body standing. ROW 2 cat reference: tile1 cat front face portrait; tile2 cat in side profile; tile3 sitting cat full body; tile4 relaxed cat stretching. ROW 3 narrative: tile1 WIDE shot man opening apartment front door, entry shoe rack at night; tile2 MEDIUM man sees cat sitting expectantly in living room doorway; tile3 EXTREME CLOSE UP cat paw on blank paper note; tile4 MEDIUM man sits down on living room sofa, cat nearby. ROW 4 narrative: tile1 CLOSE UP cat proudly holding a small paper medal with NO writing; tile2 CLOSE UP man's warm smile, glasses unchanged; tile3 MEDIUM man petting cat's head by sofa; tile4 WIDE serene man and cat sitting together on same sofa in cozy room at night. Precisely 4 by 4 grid. Same characters and clothes across every tile. No speech bubbles, no captions, no letters, no logos, no watermark, no UI. These are pre-made DEMO assets, not dynamic outputs."
     }
   ],
+  "updates": [
+    {
+      "date": "2026-11-05",
+      "method": "built-in image_gen",
+      "assets": [
+        {
+          "path": "public/assets/comic/zhixia-3d-turnaround.png",
+          "use": "用户确认的 24 岁沈知夏形象提案，包含四向全身和面部特写",
+          "promptSummary": "Original adult Shen Zhixia, age 24. Semi-realistic 3D anime character sheet, neutral grey studio. Mature oval face, grey almond eyes, black long wavy hair fading to silver grey, left silver crescent clip. Natural adult hourglass proportions and long legs. Opaque white fitted high-collar blouse, cropped black blazer, black pleated skirt, opaque black tights and ankle boots. Four equal full-body views at the same scale in front, left profile, back and right profile, plus a matching face portrait. Neutral standing pose. Detailed hair and fabric, soft studio light. Chinese view labels and title 沈知夏 · 24岁 · 角色形象提案."
+        },
+        {
+          "path": "public/assets/comic/zhixia-3d-face.png",
+          "references": ["public/assets/comic/zhixia-3d-turnaround.png"],
+          "use": "新版角色页头像和生成时的面部参考",
+          "prompt": "Use case: identity-preserve. Create one clean square head-and-shoulders portrait extracted from the rightmost face portrait of the attached approved original adult 24-year-old Shen Zhixia character sheet. Preserve the exact existing woman, face shape, grey almond eyes, black-to-silver wavy hair, left silver crescent clip, mature expression, closed opaque white stand collar and black blazer. Same 3D semi-realistic anime studio rendering and soft neutral light. Center her face looking straight at camera, portrait from upper chest to full top of hair with comfortable margin. Plain very pale grey background. No text, labels, grid, border or other people. This is a production identity anchor, so facial consistency with the existing rightmost portrait is the highest priority."
+        },
+        {
+          "path": "public/assets/comic/campus-club-3d-atlas.png",
+          "references": ["public/assets/comic/zhixia-3d-turnaround.png", "public/assets/comic/zhixia-3d-face.png"],
+          "use": "4×4 预制校园样例图集",
+          "promptSummary": "Square 4 by 4 atlas, sixteen equal tiles with no margins or gutters. Match adult Shen Zhixia from the supplied body and face references in semi-realistic 3D anime rendering. Row 1 shows her front portrait, three-quarter portrait, side portrait and full-body with camera. Row 2 shows adult Lin Chuan, age 20, in the same four views, with short black hair, navy jacket, white shirt and ivory bag. Row 3 shows the photography club recruitment table under ginkgo trees, Zhixia handing a blank flyer to Lin, hands receiving it and Lin looking right. Row 4 shows a camera and flyer still life, Zhixia looking left, the two walking away and a distant sunset view. Preserve face, black-silver hair, left crescent clip and black-white outfit. No text, bubbles, numbers, logos or watermarks. Tile boundaries at 25, 50 and 75 percent."
+        }
+      ]
+    }
+  ],
   "notes": [
     "图片均为本轮预制资源；没有上传原参考照片至仓库。",
     "样例中人物服装和猫的实际毛色不等同于可编辑的外观文字；界面明确标注预制图不会随文字更新。",
