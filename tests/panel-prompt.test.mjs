@@ -27,3 +27,15 @@ test('同一角色版本换装时只替换本格服装描述', () => {
   assert.match(after, /图2锁定身形/);
   assert.equal(lead.activeVersionId, version.id);
 });
+
+test('单人分镜要求对话对象留在画外，双人分镜按出场角色生成', () => {
+  const draft = createCampusSampleDraft();
+  const panel = draft.panels[0];
+  panel.characterIds = [draft.characters[0].id];
+  panel.action = '沈知夏向画面左侧的来人招呼';
+  assert.match(buildPanelPrompt(draft, panel), /全幅只出现这一名出场角色，对话对象在画外/);
+  panel.characterIds.push(draft.characters[1].id);
+  const pair = buildPanelPrompt(draft, panel);
+  assert.doesNotMatch(pair, /全幅只出现这一名出场角色/);
+  assert.match(pair, /林川/);
+});

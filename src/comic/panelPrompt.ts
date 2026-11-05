@@ -11,6 +11,9 @@ export function buildPanelPrompt(draft: ComicDraft, panel: Panel) {
     ? '，二维韩式彩色条漫，线条细而清晰，杏仁眼和有层次的睫毛，头发以整块色面加高光表现，肤色与衣料用清晰色块及柔边阴影。按角色设定保留成人的自然身形和穿搭轮廓，含蓄的情绪用视线、姿态、嘴角和人物距离表现。保持服装完整并统一发型与配饰'
     : '';
   const shot = shotOptions.find(option => option.id === panel.shot)?.name;
+  const castConstraint = cast.length === 1
+    ? '全幅只出现这一名出场角色，对话对象在画外。不要添加其他人物，也不要复制同一角色。'
+    : '';
   let referenceIndex = 0;
   const castText = cast.map(({ character, version }) => {
     const look = version ?? character;
@@ -23,7 +26,7 @@ export function buildPanelPrompt(draft: ComicDraft, panel: Panel) {
     return version ? `参考图${++referenceIndex}对应${description}` : description;
   });
   return [
-    `原创漫画单格，横向 4:3，${style}${rendering}，无边框、文字、对白气泡。`,
+    `原创漫画单格，横向 4:3，${style}${rendering}，无边框、文字、对白气泡。${castConstraint}`,
     `景别：${shot}。视角：${panel.angle}。场景：${panel.scene}。主要动作：${panel.action}。情绪：${panel.emotion}。`,
     `连续性：${panel.continuity}。出场角色：${castText.join('；')}。`,
   ].join('\n');
