@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
-import { activeCharacterVersion, characterReferenceURL, isUUID, type Character } from '../draft.ts';
+import { activeCharacterVersion, characterReferenceURL, isUUID, type Character, type ComicDraft } from '../draft.ts';
+import { campusAssets } from '../campusSample.ts';
 
-const props = defineProps<{ character: Character; projectId: string; projectSaved: boolean; campusLead: boolean }>();
+const props = defineProps<{ character: Character; projectId: string; projectSaved: boolean; campusLead?: ComicDraft['samplePreset'] }>();
 const auth = useAuth();
 const upload = ref<File>();
 const turnaroundUpload = ref<File>();
@@ -109,17 +110,18 @@ async function confirmVersion(useSample = false) {
     let turnaroundImageId = currentVersion.value?.turnaroundImageId;
     let face = upload.value;
     let turnaround = turnaroundUpload.value;
-    if (useSample) {
+    if (useSample && props.campusLead) {
+      const assets = campusAssets[props.campusLead];
       const response = await Promise.all([
-        fetch('/assets/comic/zhixia-anchor-face.jpg'),
-        fetch('/assets/comic/zhixia-turnaround.jpg'),
+        fetch(assets.face),
+        fetch(assets.turnaround),
       ]);
       if (response.some(item => !item.ok || !item.headers.get('content-type')?.startsWith('image/'))) {
         throw new Error('样例锚定图暂时无法读取。');
       }
       const [faceBlob, turnaroundBlob] = await Promise.all(response.map(item => item.blob()));
-      face = new File([faceBlob!], 'zhixia-anchor-face.jpg', { type: 'image/jpeg' });
-      turnaround = new File([turnaroundBlob!], 'zhixia-turnaround.jpg', { type: 'image/jpeg' });
+      face = new File([faceBlob!], assets.face.split('/').at(-1)!, { type: faceBlob!.type });
+      turnaround = new File([turnaroundBlob!], assets.turnaround.split('/').at(-1)!, { type: turnaroundBlob!.type });
     }
     async function saveImage(file: File) {
       const image = await readImage(file);
@@ -157,7 +159,7 @@ function selectVersion(event: Event) {
     <h2>我的角色参考</h2>
     <p v-if="!auth.state.user">访客可临时预览。登录后可确认角色版本并保存到项目。</p>
     <p v-else-if="!projectSaved">先保存当前项目，再确认角色参考图。</p>
-    <p v-else>脸部参考固定五官。全身四视图固定体型和各角度轮廓，分镜服装可单独改。</p>
+    <p v-else>脸部参考用于保持五官，全身四视图用于保持体型和各角度轮廓。分镜服装可单独改，生成后请核对人物。</p>
     <label v-if="character.versions?.length" class="reference-picker">
       生成使用的角色版本
       <select :value="character.activeVersionId ?? ''" :disabled="busy" @change="selectVersion">

@@ -1,5 +1,18 @@
 import type { Character, ComicDraft, Panel } from './draft.ts';
 
+export const campusAssets = {
+  'campus-club': {
+    atlas: '/assets/comic/campus-club-atlas.jpg',
+    face: '/assets/comic/zhixia-anchor-face.jpg',
+    turnaround: '/assets/comic/zhixia-turnaround.jpg',
+  },
+  'campus-club-3d': {
+    atlas: '/assets/comic/campus-club-3d-atlas.png',
+    face: '/assets/comic/zhixia-3d-face.png',
+    turnaround: '/assets/comic/zhixia-3d-turnaround.png',
+  },
+} as const;
+
 const beats: { narrative: string; shot: string; angle: string; action: string; emotion: string; speaker: number | null; line: string }[] = [
   { narrative: '在招新摊前停步', shot: 'ESTABLISHING', angle: '平视广角，摊位在右', action: '林川从左侧走过银杏道，在摄影社的招新摊前放慢脚步。沈知夏坐在桌后，手里拿着相机。两位社员站在她身后，见林川停下便相视一笑。', emotion: '想上前又犹豫', speaker: null, line: '我在这个摊位前，已经绕了两圈。' },
   { narrative: '学姐先开口', shot: 'MEDIUM', angle: '同侧平视，学姐在右', action: '知夏发现林川停在桌前，微微前倾，从右向左递出米白色传单，抬眼等他接。', emotion: '从容，带一点调侃', speaker: 0, line: '你在这儿绕了两圈。要进来看看吗？' },
@@ -11,7 +24,7 @@ const beats: { narrative: string; shot: string; angle: string; action: string; e
   { narrative: '把下一话留给日落', shot: 'WIDE', angle: '从身后拉远，银杏道延伸至夕阳', action: '两人沿同一条路走向操场，影子被斜阳拉长。', emotion: '温暖、余韵', speaker: 0, line: '再晚一点，光就跑了。' },
 ];
 
-export function createCampusSampleDraft(): ComicDraft {
+export function createCampusSampleDraft(preset: keyof typeof campusAssets = 'campus-club-3d'): ComicDraft {
   const characters: Character[] = [
     {
       id: crypto.randomUUID(), name: '沈知夏', appearance: '22 岁的摄影社学姐，深栗色低马尾，杏仁眼，左侧戴银色月牙发夹。讲话时会先看着对方，常带一点似笑非笑的神情。',
@@ -24,6 +37,17 @@ export function createCampusSampleDraft(): ComicDraft {
       details: { age: '20', gender: '男', occupation: '大一新生', summary: '想加入摄影社，却为一句搭话练习了一整个下午。', backstory: '刚入学时用手机拍了许多校园风景。路过社团招新摊位，他想试着认识有相同爱好的人。', notes: '' },
     },
   ];
+  if (preset === 'campus-club-3d') {
+    Object.assign(characters[0]!, {
+      appearance: '24 岁的成年摄影社学姐，黑色长卷发在发尾渐变为银灰色，灰色杏仁眼，左侧戴银色月牙发夹。鹅蛋脸，五官立体，腰线清晰，身材比例修长。',
+      costume: '白色不透肤立领修身衬衫、黑色短款西装外套、高腰黑色百褶短裙、黑色不透肤连裤袜和黑色短靴，外出拍摄时带复古相机。',
+      traits: '黑银渐变长卷发、灰色杏仁眼、左侧银色月牙发夹',
+      details: {
+        ...characters[0]!.details!, age: '24', occupation: '摄影社返校指导学姐',
+        backstory: '毕业后从事摄影工作，傍晚常回校园取景。返校协助社团招新那天，她留意到一个已经在摊前走过两次的新生。',
+      },
+    });
+  }
   const panels: Panel[] = beats.map((beat, index) => ({
     id: crypto.randomUUID(),
     narrative: beat.narrative,
@@ -42,7 +66,7 @@ export function createCampusSampleDraft(): ComicDraft {
   return {
     schemaVersion: 1, id: crypto.randomUUID(), version: 1, updatedAt: new Date().toISOString(),
     title: '学姐，社团还招人吗？', storyBrief: '大学摄影社招新日。新生林川在摊位前来回犹豫，摄影社学姐沈知夏主动递出传单。一句本来准备了很久的搭话，变成两个人去拍日落的约定。',
-    samplePreset: 'campus-club', stylePreset: 'KR_COLOR_WEBTOON', format: 'VERTICAL_STRIP', direction: 'TOP_TO_BOTTOM',
+    samplePreset: preset, stylePreset: preset === 'campus-club-3d' ? 'ANIME_3D' : 'KR_COLOR_WEBTOON', format: 'VERTICAL_STRIP', direction: 'TOP_TO_BOTTOM',
     characters, panels,
   };
 }

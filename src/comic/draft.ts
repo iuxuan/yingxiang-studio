@@ -7,6 +7,7 @@ export const styleOptions = [
   { id: 'CN_COLOR_CLEARLINE', name: '国漫 · 清线彩色', note: '清楚线稿，温暖日常', mark: '彩' },
   { id: 'KR_COLOR_WEBTOON', name: '韩漫 · 竖屏彩漫', note: '细线勾勒，清晰色块，靠眼神和姿态表现情绪', mark: '条' },
   { id: 'JP_MONO_TONE', name: '日漫 · 黑白页漫', note: '黑白对比，分格叙事', mark: '墨' },
+  { id: 'ANIME_3D', name: '3D · 半写实二次元', note: '立体五官、细致发丝、自然材质与光影', mark: '立' },
 ] as const;
 export const shotOptions = [
   { id: 'ESTABLISHING', name: '环境远景' }, { id: 'WIDE', name: '远景' },
@@ -37,7 +38,7 @@ export interface Panel {
 }
 export interface ComicDraft {
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
-  samplePreset?: 'campus-club';
+  samplePreset?: 'campus-club' | 'campus-club-3d';
   stylePreset: StylePreset; format: 'VERTICAL_STRIP' | 'PAGED';
   direction: 'TOP_TO_BOTTOM' | 'LEFT_TO_RIGHT' | 'RIGHT_TO_LEFT';
   characters: Character[]; panels: Panel[];
@@ -133,7 +134,7 @@ export function isDraft(value: unknown): value is ComicDraft {
   if (!matchesShape(value, template)) return false;
   const draft = value as ComicDraft;
   if (draft.schemaVersion !== 1 || !Number.isSafeInteger(draft.version) || draft.version < 1 || !Number.isFinite(Date.parse(draft.updatedAt))) return false;
-  if (draft.samplePreset !== undefined && draft.samplePreset !== 'campus-club') return false;
+  if (draft.samplePreset !== undefined && !['campus-club', 'campus-club-3d'].includes(draft.samplePreset)) return false;
   if (!styleOptions.some(style => style.id === draft.stylePreset) || !['VERTICAL_STRIP', 'PAGED'].includes(draft.format)) return false;
   if (draft.format === 'VERTICAL_STRIP' ? draft.direction !== 'TOP_TO_BOTTOM' : !['LEFT_TO_RIGHT', 'RIGHT_TO_LEFT'].includes(draft.direction)) return false;
   if (draft.characters.length !== 2 || draft.panels.length !== 8) return false;

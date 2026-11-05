@@ -98,7 +98,7 @@ func (d Draft) Validate() error {
 	if _, err := time.Parse(time.RFC3339Nano, d.UpdatedAt); err != nil {
 		return invalid
 	}
-	if !oneOf(d.SamplePreset, "", "campus-club") || !oneOf(d.StylePreset, "CN_COLOR_CLEARLINE", "KR_COLOR_WEBTOON", "JP_MONO_TONE") || !oneOf(d.Format, "VERTICAL_STRIP", "PAGED") {
+	if !oneOf(d.SamplePreset, "", "campus-club", "campus-club-3d") || !oneOf(d.StylePreset, "CN_COLOR_CLEARLINE", "KR_COLOR_WEBTOON", "JP_MONO_TONE", "ANIME_3D") || !oneOf(d.Format, "VERTICAL_STRIP", "PAGED") {
 		return invalid
 	}
 	if (d.Format == "VERTICAL_STRIP" && d.Direction != "TOP_TO_BOTTOM") || (d.Format == "PAGED" && !oneOf(d.Direction, "LEFT_TO_RIGHT", "RIGHT_TO_LEFT")) {

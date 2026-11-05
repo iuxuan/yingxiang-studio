@@ -1710,7 +1710,8 @@
             "enum": [
               "CN_COLOR_CLEARLINE",
               "KR_COLOR_WEBTOON",
-              "JP_MONO_TONE"
+              "JP_MONO_TONE",
+              "ANIME_3D"
             ]
           },
           "format": {
