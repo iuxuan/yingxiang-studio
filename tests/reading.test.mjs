@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyReadingPreset, composeReadingPages, currentReadingPreset, readingPresets, stripSpacing } from '../src/comic/reading.ts';
+import { applyReadingPreset, composeReadingPages, currentReadingPreset, groupReadingSpreads, readingPresets, stripSpacing } from '../src/comic/reading.ts';
 import { createCampusSampleDraft } from '../src/comic/campusSample.ts';
-import { isDraft, saveDraft, loadDraft, STORAGE_KEY } from '../src/comic/draft.ts';
+import { createSampleDraft, isDraft, saveDraft, loadDraft, STORAGE_KEY } from '../src/comic/draft.ts';
 
 test('阅读预设独立于画风，并能通过原有草稿保存重开', () => {
   for (const preset of readingPresets) {
@@ -23,7 +23,7 @@ test('阅读预设独立于画风，并能通过原有草稿保存重开', () =>
   }
 });
 
-test('页漫保留稳定 ID 和情节顺序，并在转场处分开', () => {
+test('页漫保留稳定 ID 和情节顺序', () => {
   const draft = createCampusSampleDraft();
   const original = structuredClone(draft.panels);
   const pages = composeReadingPages(draft.panels);
@@ -34,6 +34,22 @@ test('页漫保留稳定 ID 和情节顺序，并在转场处分开', () => {
   assert.ok(pages.every(page => page.panels.every(panel => panel.scene === page.panels[0].scene)));
   draft.panels.reverse();
   assert.deepEqual(composeReadingPages(draft.panels).flatMap(page => page.panels.map(panel => panel.id)), draft.panels.map(panel => panel.id));
+});
+
+test('自由场景描述变化不会把旧作品拆成八个单格页', () => {
+  const { panels } = createSampleDraft();
+  const pages = composeReadingPages(panels);
+  assert.deepEqual(pages.map(page => page.panels.length), [3, 3, 2]);
+  assert.deepEqual(pages.flatMap(page => page.panels.map(panel => panel.id)), panels.map(panel => panel.id));
+});
+
+test('奇数页双页组无重复，窄屏单页完整保留原有顺序', () => {
+  const pages = composeReadingPages(createCampusSampleDraft().panels);
+  const spread = groupReadingSpreads(pages, true);
+  assert.deepEqual(spread.map(group => group.length), [2, 1]);
+  assert.deepEqual(spread.flat().map(page => page.id), pages.map(page => page.id));
+  assert.deepEqual(groupReadingSpreads(pages, false).map(group => group.length), [1, 1, 1]);
+  assert.deepEqual(groupReadingSpreads([], true), []);
 });
 
 test('长对白单独成页，零格与单格安全处理', () => {

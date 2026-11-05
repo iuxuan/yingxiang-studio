@@ -20,7 +20,7 @@ export function applyReadingPreset(draft: ComicDraft, id: ReadingPreset) {
 
 export interface ReadingPage { id: string; panels: Panel[]; layout: 'opening' | 'closing' | 'pair' | 'solo' }
 
-/** Keep scene changes and long dialogue on separate pages; never change story order. */
+/** Scene descriptions are free text, not scene IDs. A wording change is not a page break. */
 export function composeReadingPages(panels: Panel[]): ReadingPage[] {
   const pages: ReadingPage[] = [];
   let group: Panel[] = [];
@@ -32,7 +32,7 @@ export function composeReadingPages(panels: Panel[]): ReadingPage[] {
   }
   for (const panel of panels) {
     const long = panel.dialogues.reduce((count, line) => count + line.text.length, 0) > 100;
-    if (long || group.length === 3 || (group.length && group[0]!.scene !== panel.scene)) flush();
+    if (long || group.length === 3) flush();
     group.push(panel);
     if (long) flush();
   }
@@ -40,7 +40,12 @@ export function composeReadingPages(panels: Panel[]): ReadingPage[] {
   return pages;
 }
 
+export function groupReadingSpreads(pages: ReadingPage[], spread: boolean): ReadingPage[][] {
+  const step = spread ? 2 : 1;
+  return Array.from({ length: Math.ceil(pages.length / step) }, (_, index) => pages.slice(index * step, (index + 1) * step));
+}
+
 export function stripSpacing(panel: Panel, next?: Panel): 'beat' | 'pause' | 'scene' {
-  if (!next || next.scene !== panel.scene) return 'scene';
+  if (!next || (panel.scene.includes(' · ') && next.scene.split(' · ')[0] !== panel.scene.split(' · ')[0])) return 'scene';
   return panel.shot === 'EXTREME_CLOSE_UP' || !panel.dialogues.some(line => line.text.trim()) ? 'pause' : 'beat';
 }

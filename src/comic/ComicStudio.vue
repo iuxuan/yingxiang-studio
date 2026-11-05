@@ -66,7 +66,7 @@ onBeforeUnmount(() => { clearTimeout(toastTimer); window.removeEventListener('ke
 </script>
 
 <template>
-  <div class="comic-app workbench-app">
+  <div class="comic-app workbench-app" :class="{ 'reader-workspace': step === 'reader' }">
     <a class="skip-link" href="#comic-main" @click.prevent="workspace?.focus()">跳到主要内容</a>
     <header class="workbench-header">
       <a class="workbench-brand" href="#comic/characters"><img src="/assets/brand/cat-muse-logo.png" alt="映想漫画：橘猫与古典雕像 Logo"><span>映想漫画<small>YINGXIANG COMICS</small></span></a>
@@ -91,7 +91,7 @@ onBeforeUnmount(() => { clearTimeout(toastTimer); window.removeEventListener('ke
           </aside>
 
           <div v-if="step !== 'reader'" class="editor-column"><CharacterEditor v-if="step === 'characters'" :key="character.id" :character="character" :index="characterIndex" :draft="draft" :project-saved="projects?.id === draft.id" @reference="showReference" @next="navigate('storyboard')" /><StoryEditor v-else-if="step === 'story'" :draft="draft" @next="navigate('characters')" /><StoryboardEditor v-else :key="selected.id" :draft="draft" :panel="selected" :index="selectedIndex" @cast="toggleCast" @reorder="reorder(selected, $event)" @reader="navigate('reader')" /></div>
-          <ReaderPreview v-else class="full-reader" :draft="draft" :warnings="warnings" @edit="openPanel" @settings="showUtility('settings')" @export="exportDraft" />
+          <ReaderPreview v-else class="full-reader" :draft="draft" :warnings="warnings" :saving="saving" :save-label="saveLabel" @edit="openPanel" @save="save" @settings="showUtility('settings')" @export="exportDraft" />
           <LiveStoryboard v-if="step !== 'reader'" :draft="draft" :character-id="characterId" :mode="rightMode" @mode="rightMode = $event" @select="openPanel" @settings="showUtility('settings')" @reader="navigate('reader')" />
         </main>
         <p v-if="projects && !projects.initialized" class="project-connection" role="status">{{ projects.busy ? '正在打开账号中的漫画…' : '项目尚未连接，当前内容未改动。' }}<button v-if="!projects.busy" @click="ask('reload')">重试连接</button></p>
