@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
 import { campusAssets } from '../campusSample.ts';
 import type { ComicDraft, GeneratedImage } from '../draft.ts';
-const props = withDefaults(defineProps<{ index: number; label?: string; portrait?: boolean; preset?: ComicDraft['samplePreset']; generated?: GeneratedImage }>(), { label: '预设样例插画', portrait: false });
+const props = withDefaults(defineProps<{ index: number; label?: string; portrait?: boolean; preset?: ComicDraft['samplePreset']; generated?: GeneratedImage; fit?: boolean }>(), { label: '预设样例插画', portrait: false, fit: false });
 const position = computed(() => `${(props.index % 4) * 100 / 3}% ${Math.floor(props.index / 4) * 100 / 3}%`);
+const clipId = `atlas-${useId()}`;
 const atlas = computed(() => props.preset ? `url('${campusAssets[props.preset].atlas}')` : undefined);
 const face = computed(() => props.preset === 'campus-club-3d' && props.index === 0 ? campusAssets[props.preset].face : '');
 const auth = useAuth();
@@ -17,6 +18,11 @@ watch(src, () => { failed.value = false; });
   <img v-if="src && !failed" :src="src" class="asset-tile generated-tile"
     :alt="generated?.source === 'mock' ? '模拟分镜' : '已采用的分镜图'" @error="failed = true">
   <img v-else-if="face" :src="face" class="asset-tile generated-tile face-tile" :alt="label">
+  <svg v-else-if="fit" viewBox="0 0 1 1" class="asset-tile fitted-atlas" role="img"
+    :aria-label="src && failed ? `已采用图片不可用，当前显示${label}` : label">
+    <defs><clipPath :id="clipId"><rect width="1" height="1" /></clipPath></defs>
+    <g :clip-path="`url(#${clipId})`"><image :href="preset ? campusAssets[preset].atlas : '/assets/comic/demo-atlas.png'" :x="-(index % 4)" :y="-Math.floor(index / 4)" width="4" height="4" /></g>
+  </svg>
   <div v-else class="asset-tile" :class="{ 'portrait-tile': portrait }"
     :style="{ backgroundImage: atlas, backgroundPosition: position }" role="img"
     :aria-label="src && failed ? `已采用图片不可用，当前显示${label}` : label" />

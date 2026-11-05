@@ -16,6 +16,7 @@
   "dependencies": {
     "konva": "10.9.0",
     "pinia": "4.1.0",
+    "swiper": "14.4.0",
     "vue": "3.5.44",
     "vue-konva": "4.0.1",
     "vue-router": "5.4.0"
