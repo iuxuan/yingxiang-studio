@@ -5,8 +5,8 @@ import { createCampusSampleDraft } from './campusSample.ts';
 export const STORAGE_KEY = 'yingxiang:comic-draft:v1';
 export const styleOptions = [
   { id: 'CN_COLOR_CLEARLINE', name: '国漫 · 清线彩色', note: '清楚线稿，温暖日常', mark: '彩' },
-  { id: 'KR_COLOR_WEBTOON', name: '韩漫 · 竖屏彩漫', note: '细线勾勒，清晰色块，靠眼神和姿态表现情绪', mark: '条' },
-  { id: 'JP_MONO_TONE', name: '日漫 · 黑白页漫', note: '黑白对比，分格叙事', mark: '墨' },
+  { id: 'KR_COLOR_WEBTOON', name: '韩漫 · 细线彩色', note: '细线勾勒，清晰色块，靠眼神和姿态表现情绪', mark: '彩' },
+  { id: 'JP_MONO_TONE', name: '日漫 · 黑白网点', note: '黑白对比，网点质感', mark: '墨' },
   { id: 'ANIME_3D', name: '3D · 半写实二次元', note: '立体五官、细致发丝、自然材质与光影', mark: '立' },
 ] as const;
 export const shotOptions = [

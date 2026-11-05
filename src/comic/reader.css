@@ -1,0 +1,121 @@
+/* Reading uses the workbench's ink/orange palette; artwork keeps its original color. */
+.reading-experience { overflow:hidden; }
+.reading-experience.expanded-reader { position:fixed; inset:0; z-index:120; border-radius:0; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; color:inherit; }
+.reading-experience .reading-toolbar { gap:12px; padding:10px 18px; }
+.reading-experience .reading-toolbar > div { gap:8px; }
+.reading-experience .reading-view-tabs { padding:3px; background:#eef0f4; border-radius:6px; }
+.reading-view-tabs button { min-height:38px; padding:6px 14px; color:#596373; font-size:15px; border-radius:4px; }
+.reading-view-tabs button[aria-pressed=true] { color:#252a32; background:#fff; box-shadow:0 1px 4px #18212d16; }
+.reader-expand-button { display:grid; place-items:center; min-width:44px; min-height:44px; color:#414b5c; }
+.reading-mode-controls { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 18px; background:#fff; border-bottom:1px solid #dce1e9; }
+.workbench-app .reading-mode-controls label { display:flex; flex-direction:row; gap:8px; align-items:center; font-size:14px; font-weight:500; margin:0; min-width:0; }
+.workbench-app .reading-mode-controls select { padding:9px 10px; min-height:44px; font-size:14px; width:auto; max-width:100%; background:#f5f6f8; }
+.reading-mode-controls > button { color:#5d6675; font-size:14px; min-height:44px; padding:4px 6px; }
+.reading-art-label { flex:1; font-size:13px; color:#687384; }
+.reading-source-note { margin:0; padding:7px 18px; font-size:12px; line-height:1.5; color:#6a7482; background:#f3f5f8; }
+.reading-presets { border:0; margin:24px 0 0; padding:0; min-width:0; }
+.reading-presets legend { font-weight:600; font-size:16px; margin-bottom:12px; }
+.reading-preset-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.reading-preset-grid > button { display:flex; flex-direction:column; align-items:flex-start; gap:8px; text-align:left; padding:15px; min-width:0; border:1px solid #d3dbe6; background:#fff; border-radius:5px; }
+.reading-preset-grid > button.selected { border-color:#f77832; background:#fff4e9; box-shadow:inset 0 0 0 1px #f77832; }
+.reading-preset-grid strong { font-size:16px; color:#333d4c; }
+.reading-preset-grid small { font-size:13px; line-height:1.6; color:#717b8b; }
+.preset-diagram { display:grid; width:48px; height:58px; gap:3px; padding:4px; border:1px solid #8b95a4; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; background:#fff; }
+.preset-diagram i { background:#b8c0cb; }
+.preset-diagram i:first-child { grid-column:1/-1; }
+.preset-diagram.KR_STRIP { display:flex; flex-direction:column; gap:5px; }
+.preset-diagram.KR_STRIP i { flex:1; }
+.preset-diagram.JP_PAGE i:last-child { background:#4f596b; }
+.preset-diagram.JP_PAGE { direction:rtl; }
+.immersive-reader { flex:1; min-height:0; min-width:0; background:#191b20; color:#e9eaed; outline-offset:-3px; }
+.immersive-reader :focus-visible { outline:3px solid #ff9b61; outline-offset:2px; }
+.strip-reader { overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.webtoon-chapter { max-width:600px; margin:auto; padding:0 22px; background:#fff; color:#252930; }
+.chapter-heading { padding:60px 18px 72px; text-align:center; }
+.chapter-heading > span { display:block; font-size:13px; color:#777f89; letter-spacing:3px; }
+.chapter-heading h1 { font-size:clamp(25px,3vw,35px); line-height:1.5; font-weight:650; margin:20px 0 15px; overflow-wrap:anywhere; }
+.chapter-heading p { font-size:15px; color:#707680; }
+.chapter-heading small { display:block; margin-top:45px; font-size:13px; color:#8c939e; }
+.webtoon-beat.space-beat { padding-bottom:72px; }
+.webtoon-beat.space-pause { padding-bottom:140px; }
+.webtoon-beat.space-scene { padding-bottom:210px; }
+.webtoon-beat.detail-beat { width:78%; margin-inline:auto; }
+.comic-reading-panel { margin:0; min-width:0; min-height:0; display:flex; flex-direction:column; background:#fff; color:#252930; border:1px solid #333941; }
+.comic-art { min-width:0; min-height:0; position:relative; aspect-ratio:1; background:#f4f3f2; overflow:hidden; }
+.comic-art > .asset-tile { display:block; width:100%; height:100%; aspect-ratio:auto; object-fit:contain; background-image:none; background-color:#f4f3f2; }
+.comic-art > .fitted-atlas { background:none; }
+.comic-lettering { display:flex; flex-direction:column; gap:10px; padding:14px 18px 18px; min-height:0; flex-shrink:0; text-align:left; background:#fff; }
+.comic-balloon { border:1px solid #474c54; border-radius:20px; padding:9px 15px; max-width:100%; align-self:flex-start; position:relative; }
+.comic-balloon:not(.narration)::before { content:''; position:absolute; top:-6px; left:26px; width:10px; height:10px; background:white; border-left:1px solid #474c54; border-top:1px solid #474c54; transform:rotate(45deg); }
+.comic-balloon.narration { border-radius:0; border-color:#aab0b8; background:#faf9f7; }
+.comic-balloon.thought { border-style:dashed; }
+.comic-speaker { display:block; font-size:11px; color:#6a717b; line-height:1.4; margin-bottom:3px; }
+.comic-balloon p { font-size:17px; line-height:1.65; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.chapter-end { text-align:center; margin:0; padding:0 10px 90px; font-size:16px; letter-spacing:5px; color:#5a626e; }
+.chapter-end span { display:block; margin-top:24px; font-size:13px; letter-spacing:1px; color:#949aa3; }
+.paged-reader { display:flex; flex-direction:column; padding:0 18px; }
+.paged-reader-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; flex-shrink:0; }
+.paged-reader-tools > span { font-size:14px; color:#e3e5e9; }
+.paged-reader-tools small { font-size:12px; margin-left:14px; color:#9ba3af; }
+.paged-reader-tools > div { display:flex; gap:8px; }
+.paged-reader-tools button { color:#e9eaed; border:1px solid #626a77; border-radius:4px; min-height:44px; padding:7px 16px; font-size:14px; }
+.paged-reader-tools button[aria-pressed=true] { background:#434b58; border-color:#a3acba; }
+.comic-page-swiper { width:100%; flex:1; min-height:0; }
+.comic-page-swiper .swiper-slide { height:100%; min-width:0; }
+.comic-page-swiper .swiper-zoom-container { container-type:size; }
+.comic-page-swiper .comic-sheet { width:min(100cqw,calc(100cqh * .707),520px); aspect-ratio:.707; flex-shrink:0; background:#fff; color:#272d35; display:flex; flex-direction:column; padding:14px; box-shadow:0 2px 14px #0004; box-sizing:border-box; }
+.comic-sheet-heading { display:flex; justify-content:space-between; gap:10px; padding-bottom:9px; border-bottom:1px solid #b4b8bf; margin-bottom:10px; flex-shrink:0; }
+.comic-sheet-heading strong { font-size:12px; font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.comic-sheet-heading span { font-size:10px; white-space:nowrap; }
+.comic-page-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:9px; min-height:0; flex:1; }
+.comic-page-grid.page-order-rtl { direction:rtl; }
+.comic-page-grid .comic-reading-panel { direction:ltr; min-height:0; overflow:hidden; }
+.comic-page-grid .comic-art { flex:1; aspect-ratio:auto; }
+.comic-page-grid .comic-lettering { padding:6px 7px 9px; max-height:50%; overflow:auto; gap:5px; }
+.comic-page-grid .comic-balloon { padding:5px 9px; border-radius:13px; }
+.comic-page-grid .comic-balloon.narration { border-radius:0; }
+.comic-page-grid .comic-balloon::before { width:7px; height:7px; top:-4px; left:15px; }
+.comic-page-grid .comic-balloon p { font-size:13px; line-height:1.5; }
+.comic-page-grid .comic-speaker { font-size:10px; }
+.layout-opening > :first-child { grid-column:1/-1; }
+.layout-closing > :last-child { grid-column:1/-1; }
+.comic-page-grid.layout-pair { grid-template-rows:1fr; }
+.comic-page-grid.layout-solo { grid-template-columns:1fr; grid-template-rows:1fr; }
+.comic-folio { font-size:11px; padding-top:8px; text-align:center; flex-shrink:0; color:#797e86; }
+.manga-sheet .comic-reading-panel { border-color:#14161a; border-width:2px; }
+.manga-sheet .comic-page-grid { gap:6px; }
+.comic-page-navigation { display:flex; justify-content:center; align-items:center; gap:16px; padding-top:12px; flex-shrink:0; }
+.comic-page-navigation.navigation-rtl { flex-direction:row-reverse; }
+.comic-page-navigation button { min-height:44px; min-width:80px; color:#f1f2f5; font-size:14px; }
+.comic-page-navigation button:disabled { opacity:.35; cursor:default; }
+.workbench-app .comic-page-navigation select { width:auto; max-width:140px; padding:8px; min-height:44px; border:1px solid #68717f; background:#262c36; color:#f1f2f5; font-size:14px; color-scheme:dark; }
+.comic-gesture-hint { text-align:center; padding:7px 0 10px; font-size:12px; color:#a5adba; margin:0; }
+.reading-experience .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+@media(max-width:640px) {
+  .reading-experience .reading-toolbar { padding:6px 10px; gap:7px; }
+  .reading-experience .reading-toolbar strong { font-size:15px; }
+  .reading-view-tabs button { font-size:13px; padding:6px 10px; min-height:44px; }
+  .reading-mode-controls { padding:6px 10px; gap:8px; }
+  .reading-art-label { display:none; }
+  .workbench-app .reading-mode-controls label { flex:1; }
+  .workbench-app .reading-mode-controls select { flex:1; min-width:0; font-size:13px; padding:8px 4px; }
+  .reading-mode-controls > button { font-size:12px; padding:4px 2px; }
+  .reading-source-note { font-size:11px; padding:5px 10px; }
+  .reading-preset-grid { gap:7px; }
+  .reading-preset-grid > button { padding:10px 8px; }
+  .reading-preset-grid strong { font-size:14px; }
+  .reading-preset-grid small { font-size:12px; }
+  .webtoon-chapter { padding-inline:14px; }
+  .chapter-heading { padding:45px 10px 65px; }
+  .comic-lettering { padding:12px; }
+  .comic-balloon p { font-size:16px; }
+  .paged-reader { padding:0 8px; }
+  .paged-reader-tools { padding:6px 0; }
+  .paged-reader-tools small { display:none; }
+  .paged-reader-tools button { padding:6px 12px; }
+  .comic-page-swiper .comic-sheet { padding:9px; }
+  .comic-page-grid .comic-balloon p { font-size:12px; }
+  .comic-sheet-heading { padding-bottom:6px; margin-bottom:7px; }
+  .comic-page-navigation { gap:8px; }
+  .comic-gesture-hint { font-size:11px; }
+}

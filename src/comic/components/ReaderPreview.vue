@@ -1,11 +1,43 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import type { ComicDraft } from '../draft.ts';
-import AssetTile from './AssetTile.vue';
+import { styleOptions } from '../draft.ts';
+import { applyReadingPreset, currentReadingPreset, readingPresets, type ReadingPreset } from '../reading.ts';
+import ImmersiveReader from './ImmersiveReader.vue';
+import StoryboardReview from './StoryboardReview.vue';
 import Icon from './WorkbenchIcon.vue';
+import '../reader.css';
 const props = defineProps<{ draft: ComicDraft; warnings: string[] }>();
 defineEmits<{ edit: [id: string]; settings: []; export: [] }>();
-function speakerName(id: string | null) { return props.draft.characters.find(c => c.id === id)?.name || '旁白'; }
+const mode = ref<'read' | 'review'>('read');
+const expanded = ref(false);
+const surface = ref<HTMLElement | null>(null);
+watch(expanded, value => { if (value && surface.value instanceof HTMLDialogElement) surface.value.showModal(); }, { flush: 'post' });
+const currentPanelId = ref(props.draft.panels[0]?.id || '');
+const artStyle = computed(() => styleOptions.find(style => style.id === props.draft.stylePreset)?.name);
+const hasSamples = computed(() => props.draft.panels.some(panel => !panel.generatedImage || panel.generatedImage.source === 'mock'));
+watch(() => props.draft.id, () => { currentPanelId.value = props.draft.panels[0]?.id || ''; });
+function presetChanged(event: Event) { applyReadingPreset(props.draft, (event.target as HTMLSelectElement).value as ReadingPreset); }
 </script>
+
 <template>
-  <section class="reading-room" aria-label="漫画阅读预览"><header class="reading-toolbar"><div><Icon name="book" /><strong>阅读预览</strong><span>分镜阅读稿 · 8 格</span></div><button class="wb-button" @click="$emit('settings')"><Icon name="settings" :size="15" />版式设置</button></header><div class="reader-scroll"><div class="reader-review-strip"><Icon name="help" :size="16" /><span>{{ warnings.length ? `${warnings.length} 条审阅提醒：${warnings[0]}` : '基础字段齐全。请人工审阅格序与情节衔接；插画不会随文稿自动更新。' }}</span></div><div class="reader-paper" :class="{ 'page-mode': draft.format === 'PAGED', 'webtoon-reader': draft.format === 'VERTICAL_STRIP' && draft.stylePreset === 'KR_COLOR_WEBTOON', 'right-to-left': draft.direction === 'RIGHT_TO_LEFT' }"><div class="reader-cover"><span>映想漫画 / STORYBOARD EDITION</span><h1>{{ draft.title || '未命名漫画' }}</h1><p>{{ draft.characters.map(c => c.name || '未命名角色').join(' & ') }}</p><small>分镜插画与可编辑文字</small></div><div v-for="page in [draft.panels.slice(0, 4), draft.panels.slice(4)]" :key="page[0]!.id" class="reader-page"><article v-for="panel in page" :key="panel.id" class="reader-panel"><button class="reader-illustration" :aria-label="`返回编辑第 ${draft.panels.indexOf(panel) + 1} 格`" @click="$emit('edit', panel.id)"><AssetTile :preset="draft.samplePreset" :generated="panel.generatedImage" :index="8 + panel.sketchIndex" :label="`第 ${draft.panels.indexOf(panel) + 1} 格预设样例插画`" /><span>{{ String(draft.panels.indexOf(panel) + 1).padStart(2, '0') }}</span></button><div class="reader-panel-copy"><p class="reader-action">{{ panel.action || '动作待补充' }}</p><div v-for="dialogue in panel.dialogues.filter(d => d.text.trim())" :key="dialogue.id" class="reader-dialogue"><span>{{ speakerName(dialogue.speakerId) }}</span><p>{{ dialogue.text }}</p></div></div></article></div><p class="reader-end">— 一个小小的故事，也值得被认真记住 —</p></div></div></section>
+  <component :is="expanded ? 'dialog' : 'section'" ref="surface" class="reading-room reading-experience" :class="{ 'expanded-reader': expanded }" aria-label="漫画阅读预览" @cancel.prevent="expanded = false">
+    <header class="reading-toolbar">
+      <div><Icon name="book" /><strong>阅读预览</strong></div>
+      <div class="reading-view-tabs" role="group" aria-label="阅读用途">
+        <button :aria-pressed="mode === 'read'" @click="mode = 'read'">沉浸阅读</button>
+        <button :aria-pressed="mode === 'review'" @click="mode = 'review'">分镜审阅</button>
+      </div>
+      <button class="reader-expand-button" :aria-label="expanded ? '收起阅读' : '展开阅读'" :aria-pressed="expanded" @click="expanded = !expanded"><Icon :name="expanded ? 'close' : 'expand'" /></button>
+    </header>
+    <div class="reading-mode-controls">
+      <label>版式<select aria-label="阅读预设" :value="currentReadingPreset(draft)" @change="presetChanged"><option v-for="preset in readingPresets" :key="preset.id" :value="preset.id">{{ preset.name }} · {{ preset.note }}</option></select></label>
+      <span class="reading-art-label">画风 {{ artStyle }}</span>
+      <button @click="$emit('settings')">画面设置</button>
+      <button v-if="mode === 'read' && currentPanelId" @click="$emit('edit', currentPanelId)">返回编辑</button>
+    </div>
+    <p class="reading-source-note">{{ hasSamples ? '含内置样例 / 模拟图' : '已采用生成图' }} · 切换阅读版式会重新排版，保留原图和对白。{{ warnings.length ? `有 ${warnings.length} 条提醒，可在分镜审阅中查看。` : '' }}</p>
+    <ImmersiveReader v-if="mode === 'read'" :draft="draft" @progress="currentPanelId = $event" />
+    <StoryboardReview v-else :draft="draft" :warnings="warnings" @edit="$emit('edit', $event)" />
+  </component>
 </template>
