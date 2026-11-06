@@ -78,7 +78,7 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 			var err error
 			references, err = projects.ResolveReferences(c.Request.Context(), owner, input.ProjectID, input.PanelID, input.References)
 			if err != nil {
-				c.JSON(409, gin.H{"error": "请先保存当前项目、角色版本和分镜出场设置，再生成图片。"})
+				c.JSON(409, gin.H{"error": "请先保存当前项目、角色版本、参考方向和分镜出场设置，再生成图片。"})
 				return
 			}
 		}

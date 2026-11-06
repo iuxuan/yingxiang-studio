@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
-import { buildPanelPrompt } from '../panelPrompt.ts';
-import { activeCharacterVersion, isUUID, type ComicDraft, type GeneratedImage, type Panel } from '../draft.ts';
+import { bodyReferenceImage, buildPanelPrompt, panelReferences, referenceViewFor } from '../panelPrompt.ts';
+import { activeCharacterVersion, characterReferenceURL, isUUID, referenceViews, type ComicDraft, type GeneratedImage, type Panel } from '../draft.ts';
 
 const props = defineProps<{ draft: ComicDraft; panel: Panel }>();
 const auth = useAuth();
@@ -17,7 +17,12 @@ onBeforeUnmount(() => { active = false; });
 const cast = computed(() => props.draft.characters
   .filter(character => props.panel.characterIds.includes(character.id))
   .map(character => ({ character, version: activeCharacterVersion(character) })));
-const anchoredCast = computed(() => cast.value.filter(({ version }) => !!version?.turnaroundImageId));
+const anchoredCast = computed(() => cast.value.filter(({ version }) => !!version?.turnaroundImageId || !!version?.frontImageId));
+const hasViewReferences = computed(() => cast.value.some(({ version }) => !!version?.frontImageId));
+const selectedView = computed(() => referenceViewFor(props.panel));
+function referenceURL(characterId: string, imageId?: string) {
+  return auth.state.user && imageId ? characterReferenceURL(auth.state.user.id, props.draft.id, characterId, imageId) : '';
+}
 function outfitFor(id: string) {
   return props.panel.outfits?.find(outfit => outfit.characterId === id)?.costume ?? '';
 }
@@ -28,9 +33,7 @@ function changeOutfit(id: string, event: Event) {
   if (existing) existing.costume = value;
   else props.panel.outfits = [...outfits, { characterId: id, costume: value }];
 }
-const references = computed(() => cast.value.flatMap(({ character, version }) => version
-  ? [{ characterId: character.id, versionId: version.id }]
-  : []));
+const references = computed(() => panelReferences(props.draft, props.panel));
 const referenceKey = computed(() => JSON.stringify(references.value));
 const versionLabel = computed(() => cast.value.flatMap(({ character, version }) => version
   ? [`${version.name} v${(character.versions?.indexOf(version) ?? -1) + 1}`]
@@ -38,7 +41,7 @@ const versionLabel = computed(() => cast.value.flatMap(({ character, version }) 
 const adoptedVersionLabel = computed(() => props.panel.generatedImage?.references?.flatMap(reference => {
   const character = props.draft.characters.find(ch => ch.id === reference.characterId);
   const index = character?.versions?.findIndex(version => version.id === reference.versionId) ?? -1;
-  return index >= 0 ? [`${character!.versions![index]!.name} v${index + 1}`] : [];
+  return index >= 0 ? [`${character!.versions![index]!.name} v${index + 1}${reference.view ? ' · ' + referenceViews.find(view => view.id === reference.view)?.name : ''}`] : [];
 }).join('、'));
 
 const prompt = computed(() => buildPanelPrompt(props.draft, props.panel));
@@ -104,6 +107,17 @@ function adopt() {
 <template>
   <section class="panel-generation" aria-label="单格生成">
     <div class="section-heading"><h2>单格生成</h2><span>仅处理当前分镜</span></div>
+    <label v-if="hasViewReferences" class="panel-outfit">本格参考方向
+      <select v-model="panel.referenceView">
+        <option :value="undefined">跟随镜头 · {{ referenceViews.find(view => view.id === selectedView)?.name }}</option>
+        <option v-for="view in referenceViews" :key="view.id" :value="view.id">{{ view.name }}</option>
+      </select>
+    </label>
+    <div v-for="{ character, version } in cast.filter(item => item.version?.frontImageId)" :key="character.id" class="panel-reference-inputs">
+      <figure v-if="selectedView === 'FRONT'"><img :src="referenceURL(character.id, version!.imageId)" :alt="character.name + '的脸部生成参考'"><figcaption>脸部锚定</figcaption></figure>
+      <figure><img :src="referenceURL(character.id, bodyReferenceImage(version!, panel))" :alt="character.name + '的本格单人视角参考'"><figcaption>{{ referenceViews.find(view => view.id === selectedView)?.name }} · 单人轮廓</figcaption></figure>
+    </div>
+    <p v-if="hasViewReferences && selectedView !== 'FRONT'">本格只用对应方向的单人图，减少正脸参考干扰镜头方向。</p>
     <label v-for="{ character } in anchoredCast" :key="character.id" class="panel-outfit">
       {{ character.name }}的本格服装
       <input :value="outfitFor(character.id)" :placeholder="character.costume || '留空则使用角色默认服装'"
@@ -114,7 +128,7 @@ function adopt() {
     <template v-else>
       <p v-if="mode === 'mock'">演示模式使用内置样例图，不产生费用。</p>
       <p v-else>方舟模式预计 ¥0.12／张。点击生成会将分镜描述和已选参考图发送给火山方舟。</p>
-      <p v-if="versionLabel">本格选择 {{ versionLabel }}。确认或切换版本后请先保存项目。</p>
+      <p v-if="versionLabel">本格选择 {{ versionLabel }}。确认或切换版本、参考方向后请先保存项目。</p>
       <button class="wb-button" :disabled="busy || !panel.action.trim()" @click="generate">
         {{ busy ? '正在生成…' : mode === 'ark' ? '生成 1 张（约 ¥0.12）' : '生成演示候选图' }}
       </button>
@@ -133,4 +147,8 @@ function adopt() {
 
 <style scoped>
 .panel-outfit { display: grid; gap: 4px; margin-block: 8px; }
+.panel-reference-inputs { display:flex; gap:12px; margin:12px 0; padding:10px; background:#f4f1ed; border-radius:5px; }
+.panel-reference-inputs figure { margin:0; text-align:center; }
+.panel-reference-inputs img { display:block; width:110px; height:130px; object-fit:contain; background:#fff; }
+.panel-reference-inputs figcaption { font-size:12px; margin-top:5px; color:#71695f; }
 </style>

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
+	"image/draw"
 	"image/jpeg"
 	_ "image/png"
 	"net/http"
@@ -26,6 +27,10 @@ type CharacterVersion struct {
 	ID                string `json:"id"`
 	ImageID           string `json:"imageId"`
 	TurnaroundImageID string `json:"turnaroundImageId,omitempty"`
+	FrontImageID      string `json:"frontImageId,omitempty"`
+	LeftImageID       string `json:"leftImageId,omitempty"`
+	BackImageID       string `json:"backImageId,omitempty"`
+	RightImageID      string `json:"rightImageId,omitempty"`
 	Name              string `json:"name"`
 	Appearance        string `json:"appearance"`
 	Costume           string `json:"costume"`
@@ -35,6 +40,67 @@ type CharacterVersion struct {
 type ReferenceSelection struct {
 	CharacterID string `json:"characterId"`
 	VersionID   string `json:"versionId"`
+	View        string `json:"view,omitempty"`
+	SingleView  bool   `json:"singleView,omitempty"`
+}
+
+type ReferenceCrop struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+func cropReference(picture image.Image, crop *ReferenceCrop) (image.Image, error) {
+	if crop == nil {
+		return picture, nil
+	}
+	bounds := picture.Bounds()
+	if crop.X < 0 || crop.Y < 0 || crop.Width < 15 || crop.Height < 15 ||
+		crop.Width > bounds.Dx() || crop.Height > bounds.Dy() ||
+		crop.X > bounds.Dx()-crop.Width || crop.Y > bounds.Dy()-crop.Height ||
+		crop.Width > crop.Height*16 || crop.Height > crop.Width*16 {
+		return nil, errors.New("裁切范围须位于参考图中，宽高至少 15 像素，宽高比须在 1:16 到 16:1 之间。")
+	}
+	result := image.NewRGBA(image.Rect(0, 0, crop.Width, crop.Height))
+	draw.Draw(result, result.Bounds(), picture, bounds.Min.Add(image.Pt(crop.X, crop.Y)), draw.Src)
+	return result, nil
+}
+
+func ReferenceViewFor(panel Panel) string {
+	if panel.ReferenceView != "" {
+		return panel.ReferenceView
+	}
+	for _, group := range []struct {
+		view  string
+		words []string
+	}{
+		{"BACK", []string{"背面", "正后方", "身后", "后方跟拍"}},
+		{"LEFT", []string{"左侧面", "左侧近景", "左侧取景"}},
+		{"RIGHT", []string{"右侧面", "右侧近景", "右侧取景"}},
+	} {
+		for _, word := range group.words {
+			if strings.Contains(panel.Angle, word) {
+				return group.view
+			}
+		}
+	}
+	return "FRONT"
+}
+
+func (v CharacterVersion) bodyImage(view string) string {
+	switch view {
+	case "FRONT":
+		return v.FrontImageID
+	case "LEFT":
+		return v.LeftImageID
+	case "BACK":
+		return v.BackImageID
+	case "RIGHT":
+		return v.RightImageID
+	default:
+		return v.TurnaroundImageID
+	}
 }
 
 func (s Store) referencePath(owner, projectID, characterID, imageID string) string {
@@ -57,9 +123,10 @@ func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
 	r.POST("/api/character-references", auth.RequireUser(true), func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 12<<20)
 		var input struct {
-			ProjectID   string `json:"projectId"`
-			CharacterID string `json:"characterId"`
-			Image       string `json:"image"`
+			ProjectID   string         `json:"projectId"`
+			CharacterID string         `json:"characterId"`
+			Image       string         `json:"image"`
+			Crop        *ReferenceCrop `json:"crop,omitempty"`
 		}
 		if c.ShouldBindJSON(&input) != nil || !validID(input.ProjectID) || !validID(input.CharacterID) {
 			c.JSON(400, gin.H{"error": "参考图请求不正确。"})
@@ -94,6 +161,11 @@ func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
 		picture, _, err := image.Decode(bytes.NewReader(data))
 		if err != nil {
 			c.JSON(422, gin.H{"error": "图片无法完整解码。"})
+			return
+		}
+		picture, err = cropReference(picture, input.Crop)
+		if err != nil {
+			c.JSON(422, gin.H{"error": err.Error()})
 			return
 		}
 		var jpegData bytes.Buffer
@@ -168,7 +240,7 @@ func (s Store) validateReferenceHistory(ctx context.Context, tx pgx.Tx, owner st
 			if s.ReferenceRoot == "" {
 				return ErrMissingReferenceFile
 			}
-			for _, imageID := range []string{version.ImageID, version.TurnaroundImageID} {
+			for _, imageID := range []string{version.ImageID, version.TurnaroundImageID, version.FrontImageID, version.LeftImageID, version.BackImageID, version.RightImageID} {
 				if imageID == "" {
 					continue
 				}
@@ -198,9 +270,11 @@ func (s Store) ResolveReferences(ctx context.Context, owner, projectID, panelID 
 	}
 	cast := map[string]bool{}
 	foundPanel := false
+	var selectedPanel Panel
 	for _, panel := range draft.Panels {
 		if panel.ID == panelID {
 			foundPanel = true
+			selectedPanel = panel
 			for _, id := range panel.CharacterIDs {
 				cast[id] = true
 			}
@@ -222,7 +296,21 @@ func (s Store) ResolveReferences(ctx context.Context, owner, projectID, panelID 
 			if version.ID != selection.VersionID {
 				continue
 			}
-			for _, imageID := range []string{version.ImageID, version.TurnaroundImageID} {
+			bodyID := version.TurnaroundImageID
+			imageIDs := []string{version.ImageID, bodyID}
+			if version.FrontImageID != "" {
+				if selection.View != ReferenceViewFor(selectedPanel) || selection.SingleView != (selection.View != "FRONT") {
+					return nil, ErrReferenceMismatch
+				}
+				bodyID = version.bodyImage(selection.View)
+				imageIDs = []string{version.ImageID, bodyID}
+				if selection.SingleView {
+					imageIDs = []string{bodyID}
+				}
+			} else if selection.View != "" || selection.SingleView {
+				return nil, ErrReferenceMismatch
+			}
+			for _, imageID := range imageIDs {
 				if imageID == "" {
 					continue
 				}

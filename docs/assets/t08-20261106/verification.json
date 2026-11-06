@@ -1,0 +1,70 @@
+{
+  "date": "2026-11-06",
+  "baseCommit": "b63d92b",
+  "sourceModified": true,
+  "model": "doubao-seedream-5-0-flash-260915",
+  "resolution": "1792x1344",
+  "providerRequests": 5,
+  "estimatedFen": 60,
+  "billingVerified": false,
+  "requests": [
+    {
+      "phase": 1,
+      "file": "front-greeting.jpg",
+      "elapsedMs": 14090,
+      "sha256": "5aaa86f8276331262dce0f96842730bf74c6a6c7a61b9b57fbb6d0486e54f48c",
+      "inputImages": [
+        "face",
+        "FRONT"
+      ],
+      "status": "saved-and-reopened"
+    },
+    {
+      "phase": 1,
+      "file": "first-left-profile.jpg",
+      "elapsedMs": 11431,
+      "sha256": "4e55a63d357ad9321dd68a6af33919543803e3684226357ab475c61eeb034c46",
+      "inputImages": [
+        "face",
+        "LEFT"
+      ],
+      "status": "saved-and-reopened"
+    },
+    {
+      "phase": 1,
+      "file": "first-back-walking.jpg",
+      "elapsedMs": 11347,
+      "sha256": "6ea4c7dab8ea896dccaf6f40744351960f4e37e8ab2ba1e116187186a15a4a9b",
+      "inputImages": [
+        "face",
+        "BACK"
+      ],
+      "status": "saved-and-reopened"
+    },
+    {
+      "phase": 2,
+      "file": "left-profile.jpg",
+      "elapsedMs": 10026,
+      "sha256": "73afb44f80e324ef1d1d916462c38986cb281cbfcc2c2f9b21e07604cc9a3b1a",
+      "inputImages": [
+        "LEFT"
+      ],
+      "status": "saved-and-reopened"
+    },
+    {
+      "phase": 2,
+      "file": "back-walking.jpg",
+      "elapsedMs": 11731,
+      "sha256": "36fbd3a07cd4e519bda3442be18309e3d9a3675bf983e367f3cd916b41d108ab",
+      "inputImages": [
+        "BACK"
+      ],
+      "status": "saved-and-reopened"
+    }
+  ],
+  "sourceHashes": {
+    "src/comic/panelPrompt.ts": "1248c90427cd57340eb70674832d7c492acf6e5aee96b22274bf801ff4f8ca48",
+    "src/comic/campusSample.ts": "4fdc0fca0b5579cbfe39e02dad00401da73fd875354c6dc02b1b942b29fd4516",
+    "backend/internal/project/reference.go": "91d4ee6b020e46fad642707ccd15e4a61418f7b4c84d7a8815c8623b993301c4"
+  }
+}

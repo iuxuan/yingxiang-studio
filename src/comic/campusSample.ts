@@ -1,5 +1,14 @@
 import type { Character, ComicDraft, Panel } from './draft.ts';
 
+// Pixel rectangles of the individual figures in the authored 1672×941 sheet.
+// Titles, view labels and the enlarged face stay outside generation inputs.
+export const zhixiaViewCrops = {
+  FRONT: { x: 45, y: 56, width: 310, height: 814 },
+  LEFT: { x: 365, y: 56, width: 210, height: 814 },
+  BACK: { x: 582, y: 56, width: 275, height: 814 },
+  RIGHT: { x: 862, y: 56, width: 230, height: 814 },
+} as const;
+
 export const campusAssets = {
   'campus-club': {
     atlas: '/assets/comic/campus-club-atlas.jpg',

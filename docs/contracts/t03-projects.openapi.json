@@ -1001,6 +1001,17 @@
                       "type": "string"
                     }
                   }
+                },
+                "versions": {
+                  "type": "array",
+                  "maxItems": 12,
+                  "items": {
+                    "$ref": "#/components/schemas/CharacterVersion"
+                  }
+                },
+                "activeVersionId": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             },
@@ -1108,14 +1119,192 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 7
+                },
+                "referenceView": {
+                  "type": "string",
+                  "enum": [
+                    "FRONT",
+                    "LEFT",
+                    "BACK",
+                    "RIGHT"
+                  ]
+                },
+                "generatedImage": {
+                  "$ref": "#/components/schemas/GeneratedImage"
+                },
+                "outfits": {
+                  "type": "array",
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "characterId",
+                      "costume"
+                    ],
+                    "properties": {
+                      "characterId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "costume": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    }
+                  }
                 }
               }
             },
             "minItems": 8,
             "maxItems": 8
+          },
+          "samplePreset": {
+            "enum": [
+              "campus-club",
+              "campus-club-3d"
+            ]
           }
         },
         "description": "T03 完整八格聚合。Go/TS 额外校验 UTF-16 字符串长度、全局稳定 ID 唯一、同篇演员与说话人、版式方向；请求不得包含 ownerId。create 后 version 由服务端设为 1，PUT 使用预期修订。"
+      },
+      "CharacterVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "imageId",
+          "name",
+          "appearance",
+          "costume",
+          "traits"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "imageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "turnaroundImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "frontImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "leftImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rightImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "appearance": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "costume": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "traits": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "dependentRequired": {
+          "frontImageId": [
+            "leftImageId",
+            "backImageId",
+            "rightImageId"
+          ],
+          "leftImageId": [
+            "frontImageId",
+            "backImageId",
+            "rightImageId"
+          ],
+          "backImageId": [
+            "frontImageId",
+            "leftImageId",
+            "rightImageId"
+          ],
+          "rightImageId": [
+            "frontImageId",
+            "leftImageId",
+            "backImageId"
+          ]
+        }
+      },
+      "ReferenceSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "characterId",
+          "versionId"
+        ],
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "FRONT",
+              "LEFT",
+              "BACK",
+              "RIGHT"
+            ]
+          },
+          "singleView": {
+            "type": "boolean",
+            "description": "True records that a side/back generation used only the selected single-person view, without the frontal portrait."
+          }
+        }
+      },
+      "GeneratedImage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "enum": [
+              "mock",
+              "ark"
+            ]
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/components/schemas/ReferenceSelection"
+            }
+          }
+        }
       }
     }
   }

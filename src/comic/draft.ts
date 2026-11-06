@@ -18,14 +18,24 @@ export type Step = 'characters' | 'story' | 'storyboard' | 'reader';
 export type StylePreset = typeof styleOptions[number]['id'];
 export interface CharacterDetails { age: string; gender: string; occupation: string; summary: string; backstory: string; notes: string }
 export interface CharacterLook { name: string; appearance: string; costume: string; traits: string }
-export interface CharacterVersion extends CharacterLook { id: string; imageId: string; turnaroundImageId?: string }
+export const referenceViews = [
+  { id: 'FRONT', name: '正面', field: 'frontImageId' },
+  { id: 'LEFT', name: '左侧面', field: 'leftImageId' },
+  { id: 'BACK', name: '背面', field: 'backImageId' },
+  { id: 'RIGHT', name: '右侧面', field: 'rightImageId' },
+] as const;
+export type ReferenceView = typeof referenceViews[number]['id'];
+export interface CharacterVersion extends CharacterLook {
+  id: string; imageId: string; turnaroundImageId?: string;
+  frontImageId?: string; leftImageId?: string; backImageId?: string; rightImageId?: string;
+}
 export interface Character extends CharacterLook {
   id: string; details?: CharacterDetails; versions?: CharacterVersion[]; activeVersionId?: string;
 }
 export function characterReferenceURL(account: string, project: string, character: string, image: string) {
   return `/api/character-references/${account}/${project}/${character}/${image}`;
 }
-export interface ReferenceSelection { characterId: string; versionId: string }
+export interface ReferenceSelection { characterId: string; versionId: string; view?: ReferenceView; singleView?: boolean }
 export function activeCharacterVersion(character: Character) {
   return character.versions?.find(version => version.id === character.activeVersionId);
 }
@@ -34,7 +44,7 @@ export interface GeneratedImage { id: string; source: "mock" | "ark"; references
 export interface PanelOutfit { characterId: string; costume: string }
 export interface Panel {
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
-  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[];
+  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView;
 }
 export interface ComicDraft {
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
@@ -103,6 +113,8 @@ function validCharacterVersions(character: Character, ids: Set<string>) {
     for (const version of versions) {
       if (!version || !isUUID(version.id) || ids.has(version.id) || !isUUID(version.imageId)
           || (version.turnaroundImageId !== undefined && !isUUID(version.turnaroundImageId))) return false;
+      const views = referenceViews.map(view => version[view.field]);
+      if (views.some(value => value !== undefined) && !views.every(isUUID)) return false;
       const fields = { name: 40, appearance: 500, costume: 300, traits: 300 } as const;
       if (!Object.entries(fields).every(([key, max]) => {
         const value = version[key as keyof CharacterLook];
@@ -122,7 +134,9 @@ function validGeneratedImage(asset: GeneratedImage | undefined, characters: Char
   if (!Array.isArray(asset.references) || asset.references.length > 2) return false;
   const used = new Set<string>();
   return asset.references.every(reference => {
-    if (!reference || used.has(reference.characterId)) return false;
+    if (!reference || used.has(reference.characterId)
+        || (reference.view !== undefined && !referenceViews.some(view => view.id === reference.view))
+        || (reference.singleView !== undefined && (typeof reference.singleView !== 'boolean' || reference.singleView && !reference.view))) return false;
     const character = characters.find(ch => ch.id === reference.characterId);
     if (!character?.versions?.some(version => version.id === reference.versionId)) return false;
     used.add(reference.characterId);
@@ -147,6 +161,7 @@ export function isDraft(value: unknown): value is ComicDraft {
       && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
         && Object.entries({ age: 20, gender: 20, occupation: 80, summary: 120, backstory: 1200, notes: 1200 }).every(([key, max]) => typeof c.details![key as keyof CharacterDetails] === 'string' && c.details![key as keyof CharacterDetails].length <= max))))
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= 0 && p.sketchIndex < 8
+      && (p.referenceView === undefined || referenceViews.some(view => view.id === p.referenceView))
       && validGeneratedImage(p.generatedImage, draft.characters)
       && (p.outfits === undefined || (Array.isArray(p.outfits) && p.outfits.length <= draft.characters.length
         && p.outfits.every(outfit => outfit && characterIds.has(outfit.characterId)

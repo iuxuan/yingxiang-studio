@@ -51,6 +51,7 @@ type Panel struct {
 	Dialogues      []Dialogue      `json:"dialogues"`
 	GeneratedImage *GeneratedImage `json:"generatedImage,omitempty"`
 	Outfits        []PanelOutfit   `json:"outfits,omitempty"`
+	ReferenceView  string          `json:"referenceView,omitempty"`
 	SketchIndex    int             `json:"sketchIndex"`
 }
 type GeneratedImage struct {
@@ -131,6 +132,18 @@ func (d Draft) Validate() error {
 				return invalid
 			}
 			versions[v.ID] = true
+			views := []string{v.FrontImageID, v.LeftImageID, v.BackImageID, v.RightImageID}
+			hasViews := false
+			for _, id := range views {
+				hasViews = hasViews || id != ""
+			}
+			if hasViews {
+				for _, id := range views {
+					if !validID(id) {
+						return invalid
+					}
+				}
+			}
 		}
 		if c.ActiveVersionID != "" && !versions[c.ActiveVersionID] {
 			return invalid
@@ -147,13 +160,13 @@ func (d Draft) Validate() error {
 			}
 			seen := map[string]bool{}
 			for _, ref := range asset.References {
-				if seen[ref.CharacterID] || !versionsByCharacter[ref.CharacterID][ref.VersionID] {
+				if seen[ref.CharacterID] || !versionsByCharacter[ref.CharacterID][ref.VersionID] || !oneOf(ref.View, "", "FRONT", "LEFT", "BACK", "RIGHT") || (ref.SingleView && ref.View == "") {
 					return invalid
 				}
 				seen[ref.CharacterID] = true
 			}
 		}
-		if !add(p.ID) || p.SketchIndex < 0 || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
+		if !oneOf(p.ReferenceView, "", "FRONT", "LEFT", "BACK", "RIGHT") || !add(p.ID) || p.SketchIndex < 0 || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
 			return invalid
 		}
 		for _, s := range []string{p.Narrative, p.Scene, p.Angle, p.Action, p.Emotion, p.Continuity} {
