@@ -67,6 +67,8 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 			PanelID            string                       `json:"panelId"`
 			References         []project.ReferenceSelection `json:"references"`
 			UseSavedReferences bool                         `json:"useSavedReferences"`
+			Anchors            []project.AnchorSelection    `json:"anchors"`
+			UseSavedAnchors    bool                         `json:"useSavedAnchors"`
 		}
 		if c.ShouldBindJSON(&input) != nil || strings.TrimSpace(input.Prompt) == "" || input.Sketch < 0 || input.Sketch > 7 {
 			c.JSON(400, gin.H{"error": "请检查当前分镜的内容。"})
@@ -74,11 +76,12 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 		}
 		owner := identity.CurrentUser(c).ID
 		var references []string
-		if input.UseSavedReferences || len(input.References) > 0 {
+		var anchors []project.AnchorSnapshot
+		if input.UseSavedReferences || len(input.References) > 0 || input.UseSavedAnchors || len(input.Anchors) > 0 {
 			var err error
-			references, err = projects.ResolveReferences(c.Request.Context(), owner, input.ProjectID, input.PanelID, input.References)
+			references, anchors, err = projects.ResolveInputs(c.Request.Context(), owner, input.ProjectID, input.PanelID, input.References, input.Anchors)
 			if err != nil {
-				c.JSON(409, gin.H{"error": "请先保存当前项目、角色版本、参考方向和分镜出场设置，再生成图片。"})
+				c.JSON(409, gin.H{"error": "请先保存当前项目、角色版本、参考方向、场景道具和分镜出场设置，再生成图片。"})
 				return
 			}
 		}
@@ -121,6 +124,9 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 		result := gin.H{"id": id, "source": mode}
 		if len(input.References) > 0 {
 			result["references"] = input.References
+		}
+		if len(anchors) > 0 {
+			result["anchors"] = anchors
 		}
 		c.JSON(201, result)
 	})

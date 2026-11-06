@@ -1,0 +1,81 @@
+{
+  "date": "2026-11-06",
+  "method": "Authorized terminal Playwright CLI, isolated Chromium QA context",
+  "generationMode": "mock",
+  "paidRequests": 0,
+  "checks": [
+    {
+      "name": "Selected scene and prop preview match the saved panel",
+      "passed": true
+    },
+    {
+      "name": "Hidden prop removes its image preview",
+      "passed": true
+    },
+    {
+      "name": "Unsaved visibility is rejected before generation with HTTP 409",
+      "passed": true
+    },
+    {
+      "name": "Mock response contains independent anchor snapshots",
+      "passed": true
+    },
+    {
+      "name": "Reference change discards the pending candidate",
+      "passed": true
+    },
+    {
+      "name": "Visibility selection survives save and browser reload",
+      "passed": true
+    },
+    {
+      "name": "Adopted hidden-prop snapshot survives save and reload",
+      "passed": true
+    },
+    {
+      "name": "User-uploaded image is selected and survives save and reload",
+      "passed": true
+    },
+    {
+      "name": "Photography-club sample uploads and saves both references",
+      "passed": true
+    },
+    {
+      "name": "Late upload after panel switch does not change the next panel",
+      "passed": true
+    },
+    {
+      "name": "Back panel omits hidden camera preview",
+      "passed": true
+    },
+    {
+      "name": "Reader loads all three real 1792x1344 images",
+      "passed": true
+    },
+    {
+      "name": "Reference checkbox labels align horizontally",
+      "passed": true
+    },
+    {
+      "name": "390px viewport has no document overflow",
+      "passed": true
+    },
+    {
+      "name": "320px viewport has no document overflow",
+      "passed": true
+    }
+  ],
+  "viewportChecks": [
+    {
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "width": 320,
+      "scrollWidth": 320
+    }
+  ],
+  "consoleErrors": 0,
+  "realImagesRestoredAfterMockChecks": true,
+  "physicalPhoneTested": false
+}

@@ -1153,6 +1153,13 @@
                       }
                     }
                   }
+                },
+                "anchorReferences": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "$ref": "#/components/schemas/AnchorSelection"
+                  }
                 }
               }
             },
@@ -1164,9 +1171,16 @@
               "campus-club",
               "campus-club-3d"
             ]
+          },
+          "anchors": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/components/schemas/GenerationAnchor"
+            }
           }
         },
-        "description": "T03 完整八格聚合。Go/TS 额外校验 UTF-16 字符串长度、全局稳定 ID 唯一、同篇演员与说话人、版式方向；请求不得包含 ownerId。create 后 version 由服务端设为 1，PUT 使用预期修订。"
+        "description": "T03 完整八格聚合。Go/TS 额外校验 UTF-16 字符串长度、全局稳定 ID 唯一、同篇演员与说话人、版式方向；请求不得包含 ownerId。create 后 version 由服务端设为 1，PUT 使用预期修订。 每格最多三项场景/道具参考且最多一个可见场景；选择须指向本篇库。生成记录保存独立快照。"
       },
       "CharacterVersion": {
         "type": "object",
@@ -1303,8 +1317,115 @@
             "items": {
               "$ref": "#/components/schemas/ReferenceSelection"
             }
+          },
+          "anchors": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/AnchorSnapshot"
+            }
           }
         }
+      },
+      "GenerationAnchor": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "imageId",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "SCENE",
+              "PROP"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "imageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          }
+        }
+      },
+      "AnchorSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "anchorId",
+          "visibility"
+        ],
+        "properties": {
+          "anchorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "visibility": {
+            "enum": [
+              "VISIBLE",
+              "OCCLUDED"
+            ]
+          }
+        }
+      },
+      "AnchorSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "imageId",
+          "description",
+          "visibility"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "SCENE",
+              "PROP"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "imageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "visibility": {
+            "enum": [
+              "VISIBLE",
+              "OCCLUDED"
+            ]
+          }
+        },
+        "description": "生成时的独立参考快照。场景必须可见，遮挡道具不发送图片、名称或说明。"
       }
     }
   }

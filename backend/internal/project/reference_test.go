@@ -159,6 +159,25 @@ func TestReferenceUploadCropUsesAuthenticatedProjectAndValidBounds(t *testing.T)
 	status(t, call(r, account, "POST", "/api/character-references", body), 422)
 	stranger := register(t, r, "other_crop_artist")
 	status(t, call(r, stranger, "POST", "/api/character-references", body), 404)
+
+	delete(body, "characterId")
+	body["crop"] = ReferenceCrop{X: 10, Y: 20, Width: 40, Height: 30}
+	response = call(r, account, "POST", "/api/generation-anchors", body)
+	status(t, response, 201)
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	url := "/api/generation-anchors/" + account.User.ID + "/" + draft.ID + "/" + result.ID
+	response = call(r, account, "GET", url, nil)
+	status(t, response, 200)
+	config, err = jpeg.DecodeConfig(bytes.NewReader(response.Body.Bytes()))
+	if err != nil || config.Width != 40 || config.Height != 30 {
+		t.Fatalf("wrong saved anchor crop: %+v %v", config, err)
+	}
+	status(t, call(r, stranger, "GET", url, nil), 409)
+	status(t, call(r, stranger, "POST", "/api/generation-anchors", body), 404)
+	body["crop"] = ReferenceCrop{X: 90, Y: 20, Width: 40, Height: 30}
+	status(t, call(r, account, "POST", "/api/generation-anchors", body), 422)
 }
 
 func TestSingleViewReferencesAreSavedImmutableAndMatchThePanel(t *testing.T) {

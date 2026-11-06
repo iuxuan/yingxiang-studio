@@ -39,39 +39,42 @@ type PanelOutfit struct {
 	Costume     string `json:"costume"`
 }
 type Panel struct {
-	ID             string          `json:"id"`
-	Narrative      string          `json:"narrative"`
-	Scene          string          `json:"scene"`
-	Shot           string          `json:"shot"`
-	Angle          string          `json:"angle"`
-	Action         string          `json:"action"`
-	Emotion        string          `json:"emotion"`
-	CharacterIDs   []string        `json:"characterIds"`
-	Continuity     string          `json:"continuity"`
-	Dialogues      []Dialogue      `json:"dialogues"`
-	GeneratedImage *GeneratedImage `json:"generatedImage,omitempty"`
-	Outfits        []PanelOutfit   `json:"outfits,omitempty"`
-	ReferenceView  string          `json:"referenceView,omitempty"`
-	SketchIndex    int             `json:"sketchIndex"`
+	ID               string            `json:"id"`
+	Narrative        string            `json:"narrative"`
+	Scene            string            `json:"scene"`
+	Shot             string            `json:"shot"`
+	Angle            string            `json:"angle"`
+	Action           string            `json:"action"`
+	Emotion          string            `json:"emotion"`
+	CharacterIDs     []string          `json:"characterIds"`
+	Continuity       string            `json:"continuity"`
+	Dialogues        []Dialogue        `json:"dialogues"`
+	GeneratedImage   *GeneratedImage   `json:"generatedImage,omitempty"`
+	Outfits          []PanelOutfit     `json:"outfits,omitempty"`
+	ReferenceView    string            `json:"referenceView,omitempty"`
+	AnchorReferences []AnchorSelection `json:"anchorReferences,omitempty"`
+	SketchIndex      int               `json:"sketchIndex"`
 }
 type GeneratedImage struct {
 	ID         string               `json:"id"`
 	Source     string               `json:"source"`
 	References []ReferenceSelection `json:"references,omitempty"`
+	Anchors    []AnchorSnapshot     `json:"anchors,omitempty"`
 }
 type Draft struct {
-	SchemaVersion int         `json:"schemaVersion"`
-	ID            string      `json:"id"`
-	Title         string      `json:"title"`
-	StoryBrief    string      `json:"storyBrief"`
-	Version       int64       `json:"version"`
-	UpdatedAt     string      `json:"updatedAt"`
-	SamplePreset  string      `json:"samplePreset,omitempty"`
-	StylePreset   string      `json:"stylePreset"`
-	Format        string      `json:"format"`
-	Direction     string      `json:"direction"`
-	Characters    []Character `json:"characters"`
-	Panels        []Panel     `json:"panels"`
+	SchemaVersion int                `json:"schemaVersion"`
+	ID            string             `json:"id"`
+	Title         string             `json:"title"`
+	StoryBrief    string             `json:"storyBrief"`
+	Version       int64              `json:"version"`
+	UpdatedAt     string             `json:"updatedAt"`
+	SamplePreset  string             `json:"samplePreset,omitempty"`
+	StylePreset   string             `json:"stylePreset"`
+	Format        string             `json:"format"`
+	Direction     string             `json:"direction"`
+	Characters    []Character        `json:"characters"`
+	Panels        []Panel            `json:"panels"`
+	Anchors       []GenerationAnchor `json:"anchors,omitempty"`
 }
 
 func validID(id string) bool {
@@ -153,8 +156,24 @@ func (d Draft) Validate() error {
 			return invalid
 		}
 	}
+	anchors := map[string]GenerationAnchor{}
+	if len(d.Anchors) > 12 {
+		return invalid
+	}
+	for _, anchor := range d.Anchors {
+		if !validGenerationAnchor(anchor) || !add(anchor.ID) {
+			return invalid
+		}
+		anchors[anchor.ID] = anchor
+	}
 	for _, p := range d.Panels {
+		if !validAnchorSelections(p.AnchorReferences, anchors) {
+			return invalid
+		}
 		if asset := p.GeneratedImage; asset != nil {
+			if !validAnchorSnapshots(asset.Anchors) {
+				return invalid
+			}
 			if !validID(asset.ID) || !oneOf(asset.Source, "mock", "ark") || len(asset.References) > 2 {
 				return invalid
 			}

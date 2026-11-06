@@ -1,4 +1,5 @@
 import { activeCharacterVersion, referenceViews, shotOptions, styleOptions, type CharacterVersion, type ComicDraft, type Panel, type ReferenceView } from './draft.ts';
+import { panelAnchors } from './anchors.ts';
 
 /** Explicit selection wins; only clear camera descriptions are inferred. */
 export function referenceViewFor(panel: Pick<Panel, 'angle' | 'referenceView'>): ReferenceView {
@@ -59,9 +60,16 @@ export function buildPanelPrompt(draft: ComicDraft, panel: Panel) {
     const description = [look.name, look.appearance, look.costume, look.traits].filter(Boolean).join('，');
     return version ? `参考图${++referenceIndex}对应${description}` : description;
   });
+  const anchors = panelAnchors(draft, panel).filter(anchor => anchor.visibility === 'VISIBLE').map(anchor => {
+    const image = ++referenceIndex;
+    return anchor.kind === 'SCENE'
+      ? `图${image}是无人物的场景参考「${anchor.name}」，按本格景别取景，保持道路、固定家具、材质、方位与光线：${anchor.description}。不要把场景参考当作额外分镜`
+      : `图${image}只锁定道具「${anchor.name}」的外形、材质与连接关系：${anchor.description}。按本格动作与透视放置道具，不复制道具参考里的背景或衣物，不替换成其他型号`;
+  });
   return [
     `原创漫画单格，横向 4:3，${style}${rendering}。只画一幅场景，不画角色设定板或多视图。画面没有文字、字母、标牌、海报、对白气泡或字幕，所有对白由外部文字层添加。${castConstraint}`,
     `景别：${shot}。视角：${panel.angle}。场景：${panel.scene}。主要动作：${panel.action}。情绪：${panel.emotion}。`,
     `连续性：${panel.continuity}。出场角色：${castText.join('；')}。`,
+    ...anchors,
   ].join('\n');
 }

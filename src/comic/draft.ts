@@ -40,18 +40,24 @@ export function activeCharacterVersion(character: Character) {
   return character.versions?.find(version => version.id === character.activeVersionId);
 }
 export interface Dialogue { id: string; speakerId: string | null; kind: string; text: string }
-export interface GeneratedImage { id: string; source: "mock" | "ark"; references?: ReferenceSelection[] }
+export interface GenerationAnchor { id: string; kind: 'SCENE' | 'PROP'; name: string; imageId: string; description: string }
+export interface AnchorSelection { anchorId: string; visibility: 'VISIBLE' | 'OCCLUDED' }
+export interface AnchorSnapshot extends GenerationAnchor { visibility: 'VISIBLE' | 'OCCLUDED' }
+export function generationAnchorURL(account: string, project: string, image: string) {
+  return `/api/generation-anchors/${account}/${project}/${image}`;
+}
+export interface GeneratedImage { id: string; source: "mock" | "ark"; references?: ReferenceSelection[]; anchors?: AnchorSnapshot[] }
 export interface PanelOutfit { characterId: string; costume: string }
 export interface Panel {
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
-  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView;
+  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView; anchorReferences?: AnchorSelection[];
 }
 export interface ComicDraft {
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
   samplePreset?: 'campus-club' | 'campus-club-3d';
   stylePreset: StylePreset; format: 'VERTICAL_STRIP' | 'PAGED';
   direction: 'TOP_TO_BOTTOM' | 'LEFT_TO_RIGHT' | 'RIGHT_TO_LEFT';
-  characters: Character[]; panels: Panel[];
+  characters: Character[]; panels: Panel[]; anchors?: GenerationAnchor[];
 }
 export interface DraftStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
 
@@ -127,9 +133,24 @@ function validCharacterVersions(character: Character, ids: Set<string>) {
     (isUUID(character.activeVersionId) && !!activeCharacterVersion(character));
 }
 
+export function validGenerationAnchor(anchor: GenerationAnchor) {
+  return !!anchor && isUUID(anchor.id) && isUUID(anchor.imageId) && ['SCENE', 'PROP'].includes(anchor.kind)
+    && typeof anchor.name === 'string' && !!anchor.name.trim() && anchor.name.length <= 60 && !anchor.name.includes('\0')
+    && typeof anchor.description === 'string' && anchor.description.length <= 600 && !anchor.description.includes('\0');
+}
+
+function validAnchorSnapshots(snapshots: AnchorSnapshot[] | undefined) {
+  return snapshots === undefined || Array.isArray(snapshots) && snapshots.length <= 3
+    && snapshots.every(anchor => validGenerationAnchor(anchor) && ['VISIBLE', 'OCCLUDED'].includes(anchor.visibility)
+      && (anchor.kind !== 'SCENE' || anchor.visibility === 'VISIBLE'))
+    && new Set(snapshots.map(anchor => anchor.id)).size === snapshots.length
+    && snapshots.filter(anchor => anchor.kind === 'SCENE').length <= 1;
+}
+
 function validGeneratedImage(asset: GeneratedImage | undefined, characters: Character[]) {
   if (asset === undefined) return true;
   if (!asset || !isUUID(asset.id) || !['mock', 'ark'].includes(asset.source)) return false;
+  if (!validAnchorSnapshots(asset.anchors)) return false;
   if (asset.references === undefined) return true;
   if (!Array.isArray(asset.references) || asset.references.length > 2) return false;
   const used = new Set<string>();
@@ -156,6 +177,13 @@ export function isDraft(value: unknown): value is ComicDraft {
   if (ids.some(id => !/^[0-9a-f-]{36}$/.test(id)) || new Set(ids).size !== ids.length) return false;
   const usedIds = new Set(ids);
   if (!draft.characters.every(character => validCharacterVersions(character, usedIds))) return false;
+  if (draft.anchors !== undefined) {
+    if (!Array.isArray(draft.anchors) || draft.anchors.length > 12) return false;
+    for (const anchor of draft.anchors) {
+      if (!validGenerationAnchor(anchor) || usedIds.has(anchor.id)) return false;
+      usedIds.add(anchor.id);
+    }
+  }
   const characterIds = new Set(draft.characters.map(c => c.id));
   return draft.title.length <= 80 && draft.storyBrief.length <= 1200 && draft.characters.every(c => c.name.length <= 40 && c.appearance.length <= 500 && c.costume.length <= 300 && c.traits.length <= 300
       && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
@@ -163,6 +191,12 @@ export function isDraft(value: unknown): value is ComicDraft {
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= 0 && p.sketchIndex < 8
       && (p.referenceView === undefined || referenceViews.some(view => view.id === p.referenceView))
       && validGeneratedImage(p.generatedImage, draft.characters)
+      && (p.anchorReferences === undefined || (Array.isArray(p.anchorReferences) && p.anchorReferences.length <= 3
+        && p.anchorReferences.every(selection => {
+          const anchor = draft.anchors?.find(anchor => anchor.id === selection?.anchorId);
+          return anchor && ['VISIBLE', 'OCCLUDED'].includes(selection.visibility) && (anchor.kind !== 'SCENE' || selection.visibility === 'VISIBLE');
+        }) && new Set(p.anchorReferences.map(selection => selection.anchorId)).size === p.anchorReferences.length
+        && p.anchorReferences.filter(selection => draft.anchors?.find(anchor => anchor.id === selection.anchorId)?.kind === 'SCENE').length <= 1))
       && (p.outfits === undefined || (Array.isArray(p.outfits) && p.outfits.length <= draft.characters.length
         && p.outfits.every(outfit => outfit && characterIds.has(outfit.characterId)
           && typeof outfit.costume === 'string' && outfit.costume.length <= 300 && !outfit.costume.includes('\0'))

@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
 import { bodyReferenceImage, buildPanelPrompt, panelReferences, referenceViewFor } from '../panelPrompt.ts';
 import { activeCharacterVersion, characterReferenceURL, isUUID, referenceViews, type ComicDraft, type GeneratedImage, type Panel } from '../draft.ts';
+import { anchorSignature, panelAnchors } from '../anchors.ts';
+import GenerationAnchors from './GenerationAnchors.vue';
 
 const props = defineProps<{ draft: ComicDraft; panel: Panel }>();
 const auth = useAuth();
@@ -35,6 +37,7 @@ function changeOutfit(id: string, event: Event) {
 }
 const references = computed(() => panelReferences(props.draft, props.panel));
 const referenceKey = computed(() => JSON.stringify(references.value));
+const anchorKey = computed(() => anchorSignature(panelAnchors(props.draft, props.panel)));
 const versionLabel = computed(() => cast.value.flatMap(({ character, version }) => version
   ? [`${version.name} v${(character.versions?.indexOf(version) ?? -1) + 1}`]
   : []).join('、'));
@@ -45,7 +48,7 @@ const adoptedVersionLabel = computed(() => props.panel.generatedImage?.reference
 }).join('、'));
 
 const prompt = computed(() => buildPanelPrompt(props.draft, props.panel));
-watch(() => [props.draft.id, props.panel.id, prompt.value, referenceKey.value], () => {
+watch(() => [props.draft.id, props.panel.id, prompt.value, referenceKey.value, anchorKey.value], () => {
   candidate.value = null;
   imageReady.value = false;
 });
@@ -67,6 +70,7 @@ async function generate() {
   const submittedPanel = props.panel.id;
   const submittedPrompt = prompt.value;
   const submittedReferences = referenceKey.value;
+  const submittedAnchors = anchorKey.value;
   busy.value = true;
   error.value = '';
   try {
@@ -78,13 +82,16 @@ async function generate() {
       panelId: submittedPanel,
       references: references.value,
       useSavedReferences: cast.value.some(({ character }) => !!character.versions?.length),
+      anchors: props.panel.anchorReferences ?? [],
+      useSavedAnchors: !!props.draft.anchors?.length,
     }, account, {}, 130000);
     if (!isUUID(result?.id) || !['mock', 'ark'].includes(result.source)
-        || JSON.stringify(result.references ?? []) !== submittedReferences) {
+        || JSON.stringify(result.references ?? []) !== submittedReferences
+        || !Array.isArray(result.anchors ?? []) || anchorSignature(result.anchors ?? []) !== submittedAnchors) {
       throw new Error('生成服务返回了无法识别的结果。');
     }
     if (!active || auth.state.user?.id !== account) return;
-    if (props.draft.id !== submittedDraft || props.panel.id !== submittedPanel || prompt.value !== submittedPrompt || referenceKey.value !== submittedReferences) {
+    if (props.draft.id !== submittedDraft || props.panel.id !== submittedPanel || prompt.value !== submittedPrompt || referenceKey.value !== submittedReferences || anchorKey.value !== submittedAnchors) {
       error.value = '生成期间分镜内容已变化，这张候选图未载入。';
       return;
     }
@@ -123,6 +130,7 @@ function adopt() {
       <input :value="outfitFor(character.id)" :placeholder="character.costume || '留空则使用角色默认服装'"
         maxlength="300" @input="changeOutfit(character.id, $event)">
     </label>
+    <GenerationAnchors :draft="draft" :panel="panel" />
     <p v-if="!auth.state.user">登录后可以生成候选图，并把采用的图片保存到项目。</p>
     <p v-else-if="mode === 'off'">本地生成服务未启用。</p>
     <template v-else>
@@ -142,6 +150,7 @@ function adopt() {
       <button class="wb-button" @click="candidate = null">放弃候选</button>
     </div>
     <p v-if="panel.generatedImage" role="status">已采用{{ panel.generatedImage.source === 'mock' ? '演示图' : '生成图' }}。保存草稿后可恢复。<span v-if="adoptedVersionLabel"> 本图记录了 {{ adoptedVersionLabel }}。</span></p>
+    <p v-if="panel.generatedImage?.anchors?.length">本图参考记录：{{ panel.generatedImage.anchors.map(anchor => anchor.name + (anchor.visibility === 'OCCLUDED' ? '（遮挡）' : '')).join('、') }}。</p>
   </section>
 </template>
 
