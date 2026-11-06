@@ -18,30 +18,46 @@ export type Step = 'characters' | 'story' | 'storyboard' | 'reader';
 export type StylePreset = typeof styleOptions[number]['id'];
 export interface CharacterDetails { age: string; gender: string; occupation: string; summary: string; backstory: string; notes: string }
 export interface CharacterLook { name: string; appearance: string; costume: string; traits: string }
-export interface CharacterVersion extends CharacterLook { id: string; imageId: string; turnaroundImageId?: string }
+export const referenceViews = [
+  { id: 'FRONT', name: '正面', field: 'frontImageId' },
+  { id: 'LEFT', name: '左侧面', field: 'leftImageId' },
+  { id: 'BACK', name: '背面', field: 'backImageId' },
+  { id: 'RIGHT', name: '右侧面', field: 'rightImageId' },
+] as const;
+export type ReferenceView = typeof referenceViews[number]['id'];
+export interface CharacterVersion extends CharacterLook {
+  id: string; imageId: string; turnaroundImageId?: string;
+  frontImageId?: string; leftImageId?: string; backImageId?: string; rightImageId?: string;
+}
 export interface Character extends CharacterLook {
   id: string; details?: CharacterDetails; versions?: CharacterVersion[]; activeVersionId?: string;
 }
 export function characterReferenceURL(account: string, project: string, character: string, image: string) {
   return `/api/character-references/${account}/${project}/${character}/${image}`;
 }
-export interface ReferenceSelection { characterId: string; versionId: string }
+export interface ReferenceSelection { characterId: string; versionId: string; view?: ReferenceView; singleView?: boolean }
 export function activeCharacterVersion(character: Character) {
   return character.versions?.find(version => version.id === character.activeVersionId);
 }
 export interface Dialogue { id: string; speakerId: string | null; kind: string; text: string }
-export interface GeneratedImage { id: string; source: "mock" | "ark"; references?: ReferenceSelection[] }
+export interface GenerationAnchor { id: string; kind: 'SCENE' | 'PROP'; name: string; imageId: string; description: string }
+export interface AnchorSelection { anchorId: string; visibility: 'VISIBLE' | 'OCCLUDED' }
+export interface AnchorSnapshot extends GenerationAnchor { visibility: 'VISIBLE' | 'OCCLUDED' }
+export function generationAnchorURL(account: string, project: string, image: string) {
+  return `/api/generation-anchors/${account}/${project}/${image}`;
+}
+export interface GeneratedImage { id: string; source: "mock" | "ark"; references?: ReferenceSelection[]; anchors?: AnchorSnapshot[] }
 export interface PanelOutfit { characterId: string; costume: string }
 export interface Panel {
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
-  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[];
+  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView; anchorReferences?: AnchorSelection[];
 }
 export interface ComicDraft {
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
   samplePreset?: 'campus-club' | 'campus-club-3d';
   stylePreset: StylePreset; format: 'VERTICAL_STRIP' | 'PAGED';
   direction: 'TOP_TO_BOTTOM' | 'LEFT_TO_RIGHT' | 'RIGHT_TO_LEFT';
-  characters: Character[]; panels: Panel[];
+  characters: Character[]; panels: Panel[]; anchors?: GenerationAnchor[];
 }
 export interface DraftStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
 
@@ -103,6 +119,8 @@ function validCharacterVersions(character: Character, ids: Set<string>) {
     for (const version of versions) {
       if (!version || !isUUID(version.id) || ids.has(version.id) || !isUUID(version.imageId)
           || (version.turnaroundImageId !== undefined && !isUUID(version.turnaroundImageId))) return false;
+      const views = referenceViews.map(view => version[view.field]);
+      if (views.some(value => value !== undefined) && !views.every(isUUID)) return false;
       const fields = { name: 40, appearance: 500, costume: 300, traits: 300 } as const;
       if (!Object.entries(fields).every(([key, max]) => {
         const value = version[key as keyof CharacterLook];
@@ -115,14 +133,31 @@ function validCharacterVersions(character: Character, ids: Set<string>) {
     (isUUID(character.activeVersionId) && !!activeCharacterVersion(character));
 }
 
+export function validGenerationAnchor(anchor: GenerationAnchor) {
+  return !!anchor && isUUID(anchor.id) && isUUID(anchor.imageId) && ['SCENE', 'PROP'].includes(anchor.kind)
+    && typeof anchor.name === 'string' && !!anchor.name.trim() && anchor.name.length <= 60 && !anchor.name.includes('\0')
+    && typeof anchor.description === 'string' && anchor.description.length <= 600 && !anchor.description.includes('\0');
+}
+
+function validAnchorSnapshots(snapshots: AnchorSnapshot[] | undefined) {
+  return snapshots === undefined || Array.isArray(snapshots) && snapshots.length <= 3
+    && snapshots.every(anchor => validGenerationAnchor(anchor) && ['VISIBLE', 'OCCLUDED'].includes(anchor.visibility)
+      && (anchor.kind !== 'SCENE' || anchor.visibility === 'VISIBLE'))
+    && new Set(snapshots.map(anchor => anchor.id)).size === snapshots.length
+    && snapshots.filter(anchor => anchor.kind === 'SCENE').length <= 1;
+}
+
 function validGeneratedImage(asset: GeneratedImage | undefined, characters: Character[]) {
   if (asset === undefined) return true;
   if (!asset || !isUUID(asset.id) || !['mock', 'ark'].includes(asset.source)) return false;
+  if (!validAnchorSnapshots(asset.anchors)) return false;
   if (asset.references === undefined) return true;
   if (!Array.isArray(asset.references) || asset.references.length > 2) return false;
   const used = new Set<string>();
   return asset.references.every(reference => {
-    if (!reference || used.has(reference.characterId)) return false;
+    if (!reference || used.has(reference.characterId)
+        || (reference.view !== undefined && !referenceViews.some(view => view.id === reference.view))
+        || (reference.singleView !== undefined && (typeof reference.singleView !== 'boolean' || reference.singleView && !reference.view))) return false;
     const character = characters.find(ch => ch.id === reference.characterId);
     if (!character?.versions?.some(version => version.id === reference.versionId)) return false;
     used.add(reference.characterId);
@@ -142,12 +177,26 @@ export function isDraft(value: unknown): value is ComicDraft {
   if (ids.some(id => !/^[0-9a-f-]{36}$/.test(id)) || new Set(ids).size !== ids.length) return false;
   const usedIds = new Set(ids);
   if (!draft.characters.every(character => validCharacterVersions(character, usedIds))) return false;
+  if (draft.anchors !== undefined) {
+    if (!Array.isArray(draft.anchors) || draft.anchors.length > 12) return false;
+    for (const anchor of draft.anchors) {
+      if (!validGenerationAnchor(anchor) || usedIds.has(anchor.id)) return false;
+      usedIds.add(anchor.id);
+    }
+  }
   const characterIds = new Set(draft.characters.map(c => c.id));
   return draft.title.length <= 80 && draft.storyBrief.length <= 1200 && draft.characters.every(c => c.name.length <= 40 && c.appearance.length <= 500 && c.costume.length <= 300 && c.traits.length <= 300
       && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
         && Object.entries({ age: 20, gender: 20, occupation: 80, summary: 120, backstory: 1200, notes: 1200 }).every(([key, max]) => typeof c.details![key as keyof CharacterDetails] === 'string' && c.details![key as keyof CharacterDetails].length <= max))))
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= 0 && p.sketchIndex < 8
+      && (p.referenceView === undefined || referenceViews.some(view => view.id === p.referenceView))
       && validGeneratedImage(p.generatedImage, draft.characters)
+      && (p.anchorReferences === undefined || (Array.isArray(p.anchorReferences) && p.anchorReferences.length <= 3
+        && p.anchorReferences.every(selection => {
+          const anchor = draft.anchors?.find(anchor => anchor.id === selection?.anchorId);
+          return anchor && ['VISIBLE', 'OCCLUDED'].includes(selection.visibility) && (anchor.kind !== 'SCENE' || selection.visibility === 'VISIBLE');
+        }) && new Set(p.anchorReferences.map(selection => selection.anchorId)).size === p.anchorReferences.length
+        && p.anchorReferences.filter(selection => draft.anchors?.find(anchor => anchor.id === selection.anchorId)?.kind === 'SCENE').length <= 1))
       && (p.outfits === undefined || (Array.isArray(p.outfits) && p.outfits.length <= draft.characters.length
         && p.outfits.every(outfit => outfit && characterIds.has(outfit.characterId)
           && typeof outfit.costume === 'string' && outfit.costume.length <= 300 && !outfit.costume.includes('\0'))

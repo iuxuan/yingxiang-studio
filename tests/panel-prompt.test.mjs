@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCampusSampleDraft } from '../src/comic/campusSample.ts';
-import { buildPanelPrompt } from '../src/comic/panelPrompt.ts';
+import { bodyReferenceImage, buildPanelPrompt, panelReferences, referenceViewFor } from '../src/comic/panelPrompt.ts';
+import { isDraft, referenceViews } from '../src/comic/draft.ts';
 
 test('3D 与二维韩漫画风分别进入生成提示词', () => {
   const dimensional = createCampusSampleDraft();
@@ -38,4 +39,54 @@ test('单人分镜要求对话对象留在画外，双人分镜按出场角色�
   const pair = buildPanelPrompt(draft, panel);
   assert.doesNotMatch(pair, /全幅只出现这一名出场角色/);
   assert.match(pair, /林川/);
+});
+
+test('镜头左右位置不当作侧面，明确视角和手工选择才切换参考', () => {
+  const cases = [
+    ['平视广角，人物在画面左侧', 'FRONT'], ['同侧平视，学姐在右', 'FRONT'],
+    ['严格左侧面胸上近景', 'LEFT'], ['知夏右侧近景，向画面左侧看', 'RIGHT'],
+    ['从正后方平视的全身远景', 'BACK'], ['两人身后的跟拍', 'BACK'],
+  ];
+  for (const [angle, expected] of cases) assert.equal(referenceViewFor({ angle }), expected);
+  assert.equal(referenceViewFor({ angle: '正后方', referenceView: 'LEFT' }), 'LEFT');
+});
+
+test('单视角参考选择、提示词编号和生成记录一致，换装保留身份图', () => {
+  const draft = createCampusSampleDraft();
+  const character = draft.characters[0];
+  const version = { id: crypto.randomUUID(), imageId: crypto.randomUUID(), turnaroundImageId: crypto.randomUUID(),
+    name: character.name, appearance: character.appearance, costume: character.costume, traits: character.traits };
+  for (const view of referenceViews) version[view.field] = crypto.randomUUID();
+  character.versions = [version];
+  character.activeVersionId = version.id;
+  const panel = draft.panels[5];
+  for (const view of referenceViews) {
+    panel.referenceView = view.id;
+    assert.equal(bodyReferenceImage(version, panel), version[view.field]);
+    assert.deepEqual(panelReferences(draft, panel), [{ characterId: character.id, versionId: version.id, view: view.id, ...(view.id !== 'FRONT' ? { singleView: true } : {}) }]);
+    const before = buildPanelPrompt(draft, panel);
+    if (view.id === 'FRONT') {
+      assert.ok(before.includes('图2是同一人的正面单人参考'));
+      assert.match(before, /两张图是同一人/);
+    } else {
+      assert.ok(before.includes('图1是沈知夏的' + view.name + '单人参考'));
+      assert.ok(!before.includes('图2'), 'side/back input must not include the competing frontal portrait');
+    }
+    panel.outfits = [{ characterId: character.id, costume: '象牙白针织衫与炭灰长裤' }];
+    assert.equal(bodyReferenceImage(version, panel), version[view.field]);
+    assert.match(buildPanelPrompt(draft, panel), /象牙白针织衫与炭灰长裤/);
+    delete panel.outfits;
+  }
+  assert.ok(isDraft(draft));
+  delete version.rightImageId;
+  assert.equal(isDraft(draft), false, 'partial view sets must not silently use the full sheet');
+});
+
+test('对白保留在文字层，生成提示词不含真实对白', () => {
+  const draft = createCampusSampleDraft();
+  const panel = draft.panels[5];
+  panel.dialogues[0].text = '仅在阅读器出现的对白：ABCD测试';
+  const prompt = buildPanelPrompt(draft, panel);
+  assert.match(prompt, /所有对白由外部文字层添加/);
+  assert.ok(!prompt.includes(panel.dialogues[0].text));
 });

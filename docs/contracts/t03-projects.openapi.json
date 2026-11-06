@@ -1001,6 +1001,17 @@
                       "type": "string"
                     }
                   }
+                },
+                "versions": {
+                  "type": "array",
+                  "maxItems": 12,
+                  "items": {
+                    "$ref": "#/components/schemas/CharacterVersion"
+                  }
+                },
+                "activeVersionId": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             },
@@ -1108,14 +1119,313 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 7
+                },
+                "referenceView": {
+                  "type": "string",
+                  "enum": [
+                    "FRONT",
+                    "LEFT",
+                    "BACK",
+                    "RIGHT"
+                  ]
+                },
+                "generatedImage": {
+                  "$ref": "#/components/schemas/GeneratedImage"
+                },
+                "outfits": {
+                  "type": "array",
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "characterId",
+                      "costume"
+                    ],
+                    "properties": {
+                      "characterId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "costume": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    }
+                  }
+                },
+                "anchorReferences": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "$ref": "#/components/schemas/AnchorSelection"
+                  }
                 }
               }
             },
             "minItems": 8,
             "maxItems": 8
+          },
+          "samplePreset": {
+            "enum": [
+              "campus-club",
+              "campus-club-3d"
+            ]
+          },
+          "anchors": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/components/schemas/GenerationAnchor"
+            }
           }
         },
-        "description": "T03 完整八格聚合。Go/TS 额外校验 UTF-16 字符串长度、全局稳定 ID 唯一、同篇演员与说话人、版式方向；请求不得包含 ownerId。create 后 version 由服务端设为 1，PUT 使用预期修订。"
+        "description": "T03 完整八格聚合。Go/TS 额外校验 UTF-16 字符串长度、全局稳定 ID 唯一、同篇演员与说话人、版式方向；请求不得包含 ownerId。create 后 version 由服务端设为 1，PUT 使用预期修订。 每格最多三项场景/道具参考且最多一个可见场景；选择须指向本篇库。生成记录保存独立快照。"
+      },
+      "CharacterVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "imageId",
+          "name",
+          "appearance",
+          "costume",
+          "traits"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "imageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "turnaroundImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "frontImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "leftImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rightImageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "appearance": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "costume": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "traits": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "dependentRequired": {
+          "frontImageId": [
+            "leftImageId",
+            "backImageId",
+            "rightImageId"
+          ],
+          "leftImageId": [
+            "frontImageId",
+            "backImageId",
+            "rightImageId"
+          ],
+          "backImageId": [
+            "frontImageId",
+            "leftImageId",
+            "rightImageId"
+          ],
+          "rightImageId": [
+            "frontImageId",
+            "leftImageId",
+            "backImageId"
+          ]
+        }
+      },
+      "ReferenceSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "characterId",
+          "versionId"
+        ],
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "FRONT",
+              "LEFT",
+              "BACK",
+              "RIGHT"
+            ]
+          },
+          "singleView": {
+            "type": "boolean",
+            "description": "True records that a side/back generation used only the selected single-person view, without the frontal portrait."
+          }
+        }
+      },
+      "GeneratedImage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "enum": [
+              "mock",
+              "ark"
+            ]
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/components/schemas/ReferenceSelection"
+            }
+          },
+          "anchors": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/AnchorSnapshot"
+            }
+          }
+        }
+      },
+      "GenerationAnchor": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "imageId",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "SCENE",
+              "PROP"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "imageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          }
+        }
+      },
+      "AnchorSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "anchorId",
+          "visibility"
+        ],
+        "properties": {
+          "anchorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "visibility": {
+            "enum": [
+              "VISIBLE",
+              "OCCLUDED"
+            ]
+          }
+        }
+      },
+      "AnchorSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "imageId",
+          "description",
+          "visibility"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "SCENE",
+              "PROP"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "imageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "visibility": {
+            "enum": [
+              "VISIBLE",
+              "OCCLUDED"
+            ]
+          }
+        },
+        "description": "生成时的独立参考快照。场景必须可见，遮挡道具不发送图片、名称或说明。"
       }
     }
   }

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
-import { activeCharacterVersion, characterReferenceURL, isUUID, type Character, type ComicDraft } from '../draft.ts';
-import { campusAssets } from '../campusSample.ts';
+import { activeCharacterVersion, characterReferenceURL, isUUID, referenceViews, type Character, type CharacterVersion, type ComicDraft, type ReferenceView } from '../draft.ts';
+import { campusAssets, zhixiaViewCrops } from '../campusSample.ts';
 
 const props = defineProps<{ character: Character; projectId: string; projectSaved: boolean; campusLead?: ComicDraft['samplePreset'] }>();
 const auth = useAuth();
 const upload = ref<File>();
 const turnaroundUpload = ref<File>();
 const turnaroundPreview = ref('');
+const viewUploads = ref<Partial<Record<ReferenceView, File>>>({});
+const viewPreviews = ref<Partial<Record<ReferenceView, string>>>({});
+const hasViewUploads = computed(() => referenceViews.some(view => viewUploads.value[view.id]));
 const busy = ref(false);
 const message = ref('');
 const currentVersion = computed(() => activeCharacterVersion(props.character));
@@ -25,13 +28,13 @@ const look = computed(() => {
 const changed = computed(() => {
   const version = currentVersion.value;
   return version && Object.entries(look.value).some(([key, value]) =>
-    (key !== 'costume' || !version.turnaroundImageId) && version[key as keyof typeof look.value] !== value);
+    (key !== 'costume' || (!version.turnaroundImageId && !version.frontImageId)) && version[key as keyof typeof look.value] !== value);
 });
 const versionsFull = computed(() => (props.character.versions?.length ?? 0) >= 12);
 const canSave = computed(() => props.projectSaved && !!auth.state.user && !busy.value && !versionsFull.value &&
   !!look.value.name.trim() && !!look.value.appearance.trim());
 const canConfirm = computed(() => canSave.value && (!!upload.value || !!currentVersion.value) &&
-  (!!upload.value || !!turnaroundUpload.value || !!changed.value));
+  (!!upload.value || !!turnaroundUpload.value || hasViewUploads.value || !!changed.value));
 const preview = ref('');
 const filename = ref('');
 const error = ref('');
@@ -46,10 +49,13 @@ function remove() {
   if (turnaroundPreview.value) URL.revokeObjectURL(turnaroundPreview.value);
   turnaroundPreview.value = '';
   turnaroundUpload.value = undefined;
+  Object.values(viewPreviews.value).forEach(url => URL.revokeObjectURL(url));
+  viewPreviews.value = {};
+  viewUploads.value = {};
   error.value = '';
 }
 
-async function choose(event: Event, kind: 'face' | 'turnaround') {
+async function choose(event: Event, kind: 'face' | 'turnaround' | ReferenceView) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = '';
@@ -71,10 +77,14 @@ async function choose(event: Event, kind: 'face' | 'turnaround') {
       preview.value = url;
       filename.value = file.name;
       upload.value = file;
-    } else {
+    } else if (kind === 'turnaround') {
       if (turnaroundPreview.value) URL.revokeObjectURL(turnaroundPreview.value);
       turnaroundPreview.value = url;
       turnaroundUpload.value = file;
+    } else {
+      if (viewPreviews.value[kind]) URL.revokeObjectURL(viewPreviews.value[kind]!);
+      viewPreviews.value[kind] = url;
+      viewUploads.value[kind] = file;
     }
     message.value = '';
   } catch {
@@ -106,8 +116,15 @@ async function confirmVersion(useSample = false) {
   error.value = '';
   message.value = '';
   try {
+    if (!useSample && hasViewUploads.value && !referenceViews.every(view => viewUploads.value[view.id])) {
+      throw new Error('请补齐四张单人视角参考，再确认角色版本。');
+    }
     let imageId = currentVersion.value?.imageId;
     let turnaroundImageId = currentVersion.value?.turnaroundImageId;
+    const viewIds: Partial<CharacterVersion> = {};
+    if (!turnaroundUpload.value && !useSample) {
+      for (const view of referenceViews) if (currentVersion.value?.[view.field]) viewIds[view.field] = currentVersion.value[view.field];
+    }
     let face = upload.value;
     let turnaround = turnaroundUpload.value;
     if (useSample && props.campusLead) {
@@ -123,19 +140,24 @@ async function confirmVersion(useSample = false) {
       face = new File([faceBlob!], assets.face.split('/').at(-1)!, { type: faceBlob!.type });
       turnaround = new File([turnaroundBlob!], assets.turnaround.split('/').at(-1)!, { type: turnaroundBlob!.type });
     }
-    async function saveImage(file: File) {
+    async function saveImage(file: File, crop?: { x: number; y: number; width: number; height: number }) {
       const image = await readImage(file);
       if (request !== sequence || auth.state.user?.id !== account) throw new Error('当前项目已切换。');
-      const result = await auth.api('/api/character-references', 'POST', { projectId, characterId, image }, account!);
+      const result = await auth.api('/api/character-references', 'POST', { projectId, characterId, image, ...(crop ? { crop } : {}) }, account!);
       if (!isUUID(result?.id)) throw new Error('无法保存参考图。');
       return result.id;
     }
     if (face) imageId = await saveImage(face);
     if (turnaround) turnaroundImageId = await saveImage(turnaround);
+    if (useSample && props.campusLead === 'campus-club-3d' && turnaround) {
+      for (const view of referenceViews) viewIds[view.field] = await saveImage(turnaround, zhixiaViewCrops[view.id]);
+    } else if (hasViewUploads.value) {
+      for (const view of referenceViews) viewIds[view.field] = await saveImage(viewUploads.value[view.id]!);
+    }
     if (request !== sequence || auth.state.user?.id !== account) return;
     if (!isUUID(imageId)) throw new Error('请先选择一张脸部参考图。');
     const id = crypto.randomUUID();
-    props.character.versions = [...(props.character.versions ?? []), { id, imageId, turnaroundImageId, ...snapshot }];
+    props.character.versions = [...(props.character.versions ?? []), { id, imageId, turnaroundImageId, ...viewIds, ...snapshot }];
     props.character.activeVersionId = id;
     remove();
     message.value = '角色版本已确认，请保存项目。';
@@ -182,6 +204,16 @@ function selectVersion(event: Event) {
       <span>全身四视图 · 按正面、左侧、背面、右侧排列</span>
       <input type="file" accept="image/png,image/jpeg" :disabled="busy" @change="choose($event, 'turnaround')">
     </label>
+    <details class="single-view-references">
+      <summary>单人视角参考{{ currentVersion?.frontImageId ? ' · 已确认四个方向' : '（可选）' }}</summary>
+      <p>每张只放一个人物，去掉标题、标签和其他视角。正面用头像与正面图，侧背镜头只用对应单人图，设定板仍保留展示。四张需一起确认。</p>
+      <div class="view-reference-grid">
+        <label v-for="view in referenceViews" :key="view.id" class="reference-picker">{{ view.name }}参考
+          <input type="file" accept="image/png,image/jpeg" :disabled="busy" @change="choose($event, view.id)">
+          <img v-if="viewPreviews[view.id] || currentVersion?.[view.field] && auth.state.user" :src="viewPreviews[view.id] || characterReferenceURL(auth.state.user!.id, projectId, character.id, currentVersion![view.field]!)" :alt="view.name + '单人参考'">
+        </label>
+      </div>
+    </details>
     <figure v-if="turnaroundPreview">
       <img :src="turnaroundPreview" alt="待确认的全身四视图">
       <figcaption>{{ turnaroundUpload?.name }}</figcaption>
@@ -192,9 +224,9 @@ function selectVersion(event: Event) {
       <figcaption>{{ filename }}</figcaption>
     </figure>
     <div class="reference-actions">
-      <button v-if="preview || turnaroundPreview" class="wb-button" :disabled="busy" @click="remove">移除待确认图片</button>
+      <button v-if="preview || turnaroundPreview || hasViewUploads" class="wb-button" :disabled="busy" @click="remove">移除待确认图片</button>
       <button v-if="auth.state.user" class="wb-button primary" :disabled="!canConfirm" @click="confirmVersion()">{{ busy ? '正在确认…' : '确认角色版本' }}</button>
-      <button v-if="campusLead && auth.state.user && !currentVersion?.turnaroundImageId" class="wb-button" :disabled="!canSave" @click="confirmVersion(true)">采用沈知夏的样例锚定</button>
+      <button v-if="campusLead && auth.state.user && (!currentVersion?.turnaroundImageId || campusLead === 'campus-club-3d' && !currentVersion?.frontImageId)" class="wb-button" :disabled="!canSave" @click="confirmVersion(true)">{{ campusLead === 'campus-club-3d' ? '采用沈知夏的分视角锚定' : '采用沈知夏的样例锚定' }}</button>
     </div>
     <p v-if="versionsFull">此角色已达到 12 个版本。</p>
     <p v-if="message" role="status">{{ message }}</p>
@@ -212,4 +244,9 @@ function selectVersion(event: Event) {
 .local-reference figure { margin: 12px 0; }
 .local-reference img { max-width: 100%; max-height: 200px; object-fit: contain; }
 .local-reference figcaption { font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
+.single-view-references { margin:14px 0; padding:10px; background:#f4f1ed; border-radius:5px; }
+.single-view-references summary { cursor:pointer; min-height:28px; font-size:14px; }
+.view-reference-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.view-reference-grid img { height:150px; width:100%; }
+@media(max-width:500px) { .view-reference-grid { grid-template-columns:1fr; } }
 </style>

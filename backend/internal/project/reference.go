@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
+	"image/draw"
 	"image/jpeg"
 	_ "image/png"
 	"net/http"
@@ -26,6 +27,10 @@ type CharacterVersion struct {
 	ID                string `json:"id"`
 	ImageID           string `json:"imageId"`
 	TurnaroundImageID string `json:"turnaroundImageId,omitempty"`
+	FrontImageID      string `json:"frontImageId,omitempty"`
+	LeftImageID       string `json:"leftImageId,omitempty"`
+	BackImageID       string `json:"backImageId,omitempty"`
+	RightImageID      string `json:"rightImageId,omitempty"`
 	Name              string `json:"name"`
 	Appearance        string `json:"appearance"`
 	Costume           string `json:"costume"`
@@ -35,6 +40,67 @@ type CharacterVersion struct {
 type ReferenceSelection struct {
 	CharacterID string `json:"characterId"`
 	VersionID   string `json:"versionId"`
+	View        string `json:"view,omitempty"`
+	SingleView  bool   `json:"singleView,omitempty"`
+}
+
+type ReferenceCrop struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+func cropReference(picture image.Image, crop *ReferenceCrop) (image.Image, error) {
+	if crop == nil {
+		return picture, nil
+	}
+	bounds := picture.Bounds()
+	if crop.X < 0 || crop.Y < 0 || crop.Width < 15 || crop.Height < 15 ||
+		crop.Width > bounds.Dx() || crop.Height > bounds.Dy() ||
+		crop.X > bounds.Dx()-crop.Width || crop.Y > bounds.Dy()-crop.Height ||
+		crop.Width > crop.Height*16 || crop.Height > crop.Width*16 {
+		return nil, errors.New("裁切范围须位于参考图中，宽高至少 15 像素，宽高比须在 1:16 到 16:1 之间。")
+	}
+	result := image.NewRGBA(image.Rect(0, 0, crop.Width, crop.Height))
+	draw.Draw(result, result.Bounds(), picture, bounds.Min.Add(image.Pt(crop.X, crop.Y)), draw.Src)
+	return result, nil
+}
+
+func ReferenceViewFor(panel Panel) string {
+	if panel.ReferenceView != "" {
+		return panel.ReferenceView
+	}
+	for _, group := range []struct {
+		view  string
+		words []string
+	}{
+		{"BACK", []string{"背面", "正后方", "身后", "后方跟拍"}},
+		{"LEFT", []string{"左侧面", "左侧近景", "左侧取景"}},
+		{"RIGHT", []string{"右侧面", "右侧近景", "右侧取景"}},
+	} {
+		for _, word := range group.words {
+			if strings.Contains(panel.Angle, word) {
+				return group.view
+			}
+		}
+	}
+	return "FRONT"
+}
+
+func (v CharacterVersion) bodyImage(view string) string {
+	switch view {
+	case "FRONT":
+		return v.FrontImageID
+	case "LEFT":
+		return v.LeftImageID
+	case "BACK":
+		return v.BackImageID
+	case "RIGHT":
+		return v.RightImageID
+	default:
+		return v.TurnaroundImageID
+	}
 }
 
 func (s Store) referencePath(owner, projectID, characterID, imageID string) string {
@@ -54,60 +120,84 @@ func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
 	if store.ReferenceRoot == "" {
 		return
 	}
-	r.POST("/api/character-references", auth.RequireUser(true), func(c *gin.Context) {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 12<<20)
-		var input struct {
-			ProjectID   string `json:"projectId"`
-			CharacterID string `json:"characterId"`
-			Image       string `json:"image"`
+	upload := func(characterScope bool) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 12<<20)
+			var input struct {
+				ProjectID   string         `json:"projectId"`
+				CharacterID string         `json:"characterId"`
+				Image       string         `json:"image"`
+				Crop        *ReferenceCrop `json:"crop,omitempty"`
+			}
+			if c.ShouldBindJSON(&input) != nil || !validID(input.ProjectID) || (characterScope && !validID(input.CharacterID)) || (!characterScope && input.CharacterID != "") {
+				c.JSON(400, gin.H{"error": "参考图请求不正确。"})
+				return
+			}
+			owner := identity.CurrentUser(c).ID
+			draft, err := store.Get(c.Request.Context(), owner, input.ProjectID)
+			if err != nil {
+				respondError(c, err)
+				return
+			}
+			if characterScope {
+				if _, exists := findCharacter(draft, input.CharacterID); !exists {
+					c.JSON(404, gin.H{"error": "请先保存该角色所在的项目。"})
+					return
+				}
+			}
+			prefix, encoded, ok := strings.Cut(input.Image, ",")
+			if !ok || !oneOf(prefix, "data:image/jpeg;base64", "data:image/png;base64") || len(encoded) > base64.StdEncoding.EncodedLen(maxReferenceBytes) {
+				c.JSON(400, gin.H{"error": "请选择不超过 8 MiB 的 PNG 或 JPEG。"})
+				return
+			}
+			data, err := base64.StdEncoding.DecodeString(encoded)
+			if err != nil || len(data) > maxReferenceBytes {
+				c.JSON(400, gin.H{"error": "参考图无法读取或超过 8 MiB。"})
+				return
+			}
+			config, format, err := image.DecodeConfig(bytes.NewReader(data))
+			if err != nil || !oneOf(format, "png", "jpeg") || config.Width < 15 || config.Height < 15 ||
+				config.Width > 4096 || config.Height > 4096 || config.Width > config.Height*16 || config.Height > config.Width*16 {
+				c.JSON(422, gin.H{"error": "参考图须为 15–4096 像素的 PNG 或 JPEG，宽高比须在 1:16 到 16:1 之间。"})
+				return
+			}
+			picture, _, err := image.Decode(bytes.NewReader(data))
+			if err != nil {
+				c.JSON(422, gin.H{"error": "图片无法完整解码。"})
+				return
+			}
+			picture, err = cropReference(picture, input.Crop)
+			if err != nil {
+				c.JSON(422, gin.H{"error": err.Error()})
+				return
+			}
+			var jpegData bytes.Buffer
+			if jpeg.Encode(&jpegData, picture, &jpeg.Options{Quality: 90}) != nil || jpegData.Len() > maxReferenceBytes {
+				c.JSON(422, gin.H{"error": "参考图编码后太大，请缩小图片。"})
+				return
+			}
+			id := uuid.NewString()
+			path := store.referencePath(owner, input.ProjectID, input.CharacterID, id)
+			if !characterScope {
+				path = store.anchorImagePath(owner, input.ProjectID, id)
+			}
+			if os.MkdirAll(filepath.Dir(path), 0700) != nil || os.WriteFile(path, jpegData.Bytes(), 0600) != nil {
+				c.JSON(503, gin.H{"error": "参考图未能保存，请稍后再试。"})
+				return
+			}
+			c.JSON(201, gin.H{"id": id})
 		}
-		if c.ShouldBindJSON(&input) != nil || !validID(input.ProjectID) || !validID(input.CharacterID) {
-			c.JSON(400, gin.H{"error": "参考图请求不正确。"})
+	}
+	r.POST("/api/character-references", auth.RequireUser(true), upload(true))
+	r.POST("/api/generation-anchors", auth.RequireUser(true), upload(false))
+	r.GET("/api/generation-anchors/:accountID/:projectID/:id", auth.RequireUser(false), func(c *gin.Context) {
+		projectID, id := c.Param("projectID"), c.Param("id")
+		if !validID(projectID) || !validID(id) {
+			c.Status(http.StatusNotFound)
 			return
 		}
-		owner := identity.CurrentUser(c).ID
-		draft, err := store.Get(c.Request.Context(), owner, input.ProjectID)
-		if err != nil {
-			respondError(c, err)
-			return
-		}
-		if _, exists := findCharacter(draft, input.CharacterID); !exists {
-			c.JSON(404, gin.H{"error": "请先保存该角色所在的项目。"})
-			return
-		}
-		prefix, encoded, ok := strings.Cut(input.Image, ",")
-		if !ok || !oneOf(prefix, "data:image/jpeg;base64", "data:image/png;base64") || len(encoded) > base64.StdEncoding.EncodedLen(maxReferenceBytes) {
-			c.JSON(400, gin.H{"error": "请选择不超过 8 MiB 的 PNG 或 JPEG。"})
-			return
-		}
-		data, err := base64.StdEncoding.DecodeString(encoded)
-		if err != nil || len(data) > maxReferenceBytes {
-			c.JSON(400, gin.H{"error": "参考图无法读取或超过 8 MiB。"})
-			return
-		}
-		config, format, err := image.DecodeConfig(bytes.NewReader(data))
-		if err != nil || !oneOf(format, "png", "jpeg") || config.Width < 15 || config.Height < 15 ||
-			config.Width > 4096 || config.Height > 4096 || config.Width > config.Height*16 || config.Height > config.Width*16 {
-			c.JSON(422, gin.H{"error": "参考图须为 15–4096 像素的 PNG 或 JPEG，宽高比须在 1:16 到 16:1 之间。"})
-			return
-		}
-		picture, _, err := image.Decode(bytes.NewReader(data))
-		if err != nil {
-			c.JSON(422, gin.H{"error": "图片无法完整解码。"})
-			return
-		}
-		var jpegData bytes.Buffer
-		if jpeg.Encode(&jpegData, picture, &jpeg.Options{Quality: 90}) != nil || jpegData.Len() > maxReferenceBytes {
-			c.JSON(422, gin.H{"error": "参考图编码后太大，请缩小图片。"})
-			return
-		}
-		id := uuid.NewString()
-		path := store.referencePath(owner, input.ProjectID, input.CharacterID, id)
-		if os.MkdirAll(filepath.Dir(path), 0700) != nil || os.WriteFile(path, jpegData.Bytes(), 0600) != nil {
-			c.JSON(503, gin.H{"error": "参考图未能保存，请稍后再试。"})
-			return
-		}
-		c.JSON(201, gin.H{"id": id})
+		c.Header("Content-Type", "image/jpeg")
+		c.File(store.anchorImagePath(identity.CurrentUser(c).ID, projectID, id))
 	})
 
 	r.GET("/api/character-references/:accountID/:projectID/:characterID/:id", auth.RequireUser(false), func(c *gin.Context) {
@@ -127,6 +217,14 @@ var (
 )
 
 func (s Store) validateReferenceHistory(ctx context.Context, tx pgx.Tx, owner string, draft Draft, create bool) error {
+	for _, anchor := range draft.Anchors {
+		if s.ReferenceRoot == "" {
+			return ErrMissingReferenceFile
+		}
+		if info, err := os.Stat(s.anchorImagePath(owner, draft.ID, anchor.ImageID)); err != nil || !info.Mode().IsRegular() {
+			return ErrMissingReferenceFile
+		}
+	}
 	oldVersions := map[string][]CharacterVersion{}
 	if !create {
 		rows, err := tx.Query(ctx, `SELECT id::text, content FROM comic_character WHERE project_id=$1`, draft.ID)
@@ -168,7 +266,7 @@ func (s Store) validateReferenceHistory(ctx context.Context, tx pgx.Tx, owner st
 			if s.ReferenceRoot == "" {
 				return ErrMissingReferenceFile
 			}
-			for _, imageID := range []string{version.ImageID, version.TurnaroundImageID} {
+			for _, imageID := range []string{version.ImageID, version.TurnaroundImageID, version.FrontImageID, version.LeftImageID, version.BackImageID, version.RightImageID} {
 				if imageID == "" {
 					continue
 				}
@@ -196,11 +294,17 @@ func (s Store) ResolveReferences(ctx context.Context, owner, projectID, panelID 
 	if err != nil {
 		return nil, err
 	}
+	return s.resolveCharacterReferences(draft, owner, projectID, panelID, selections)
+}
+
+func (s Store) resolveCharacterReferences(draft Draft, owner, projectID, panelID string, selections []ReferenceSelection) ([]string, error) {
 	cast := map[string]bool{}
 	foundPanel := false
+	var selectedPanel Panel
 	for _, panel := range draft.Panels {
 		if panel.ID == panelID {
 			foundPanel = true
+			selectedPanel = panel
 			for _, id := range panel.CharacterIDs {
 				cast[id] = true
 			}
@@ -222,7 +326,21 @@ func (s Store) ResolveReferences(ctx context.Context, owner, projectID, panelID 
 			if version.ID != selection.VersionID {
 				continue
 			}
-			for _, imageID := range []string{version.ImageID, version.TurnaroundImageID} {
+			bodyID := version.TurnaroundImageID
+			imageIDs := []string{version.ImageID, bodyID}
+			if version.FrontImageID != "" {
+				if selection.View != ReferenceViewFor(selectedPanel) || selection.SingleView != (selection.View != "FRONT") {
+					return nil, ErrReferenceMismatch
+				}
+				bodyID = version.bodyImage(selection.View)
+				imageIDs = []string{version.ImageID, bodyID}
+				if selection.SingleView {
+					imageIDs = []string{bodyID}
+				}
+			} else if selection.View != "" || selection.SingleView {
+				return nil, ErrReferenceMismatch
+			}
+			for _, imageID := range imageIDs {
 				if imageID == "" {
 					continue
 				}

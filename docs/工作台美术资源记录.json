@@ -25,15 +25,47 @@
         },
         {
           "path": "public/assets/comic/zhixia-3d-face.png",
-          "references": ["public/assets/comic/zhixia-3d-turnaround.png"],
+          "references": [
+            "public/assets/comic/zhixia-3d-turnaround.png"
+          ],
           "use": "新版角色页头像和生成时的面部参考",
           "prompt": "Use case: identity-preserve. Create one clean square head-and-shoulders portrait extracted from the rightmost face portrait of the attached approved original adult 24-year-old Shen Zhixia character sheet. Preserve the exact existing woman, face shape, grey almond eyes, black-to-silver wavy hair, left silver crescent clip, mature expression, closed opaque white stand collar and black blazer. Same 3D semi-realistic anime studio rendering and soft neutral light. Center her face looking straight at camera, portrait from upper chest to full top of hair with comfortable margin. Plain very pale grey background. No text, labels, grid, border or other people. This is a production identity anchor, so facial consistency with the existing rightmost portrait is the highest priority."
         },
         {
           "path": "public/assets/comic/campus-club-3d-atlas.png",
-          "references": ["public/assets/comic/zhixia-3d-turnaround.png", "public/assets/comic/zhixia-3d-face.png"],
+          "references": [
+            "public/assets/comic/zhixia-3d-turnaround.png",
+            "public/assets/comic/zhixia-3d-face.png"
+          ],
           "use": "4×4 预制校园样例图集",
           "promptSummary": "Square 4 by 4 atlas, sixteen equal tiles with no margins or gutters. Match adult Shen Zhixia from the supplied body and face references in semi-realistic 3D anime rendering. Row 1 shows her front portrait, three-quarter portrait, side portrait and full-body with camera. Row 2 shows adult Lin Chuan, age 20, in the same four views, with short black hair, navy jacket, white shirt and ivory bag. Row 3 shows the photography club recruitment table under ginkgo trees, Zhixia handing a blank flyer to Lin, hands receiving it and Lin looking right. Row 4 shows a camera and flyer still life, Zhixia looking left, the two walking away and a distant sunset view. Preserve face, black-silver hair, left crescent clip and black-white outfit. No text, bubbles, numbers, logos or watermarks. Tile boundaries at 25, 50 and 75 percent."
+        }
+      ]
+    },
+    {
+      "date": "2026-11-06",
+      "method": "built-in image_gen for empty scene; application reference crop for camera",
+      "assets": [
+        {
+          "path": "public/assets/comic/ginkgo-empty-v1.png",
+          "references": [
+            "docs/assets/t08-20261106/front-greeting.jpg"
+          ],
+          "use": "跨格复用的无人物场景参考",
+          "promptRecord": "docs/assets/t08-scene-prop-20261106/scene-generation.json"
+        },
+        {
+          "path": "public/assets/comic/camera-silver-v1.jpg",
+          "references": [
+            "docs/assets/t08-20261106/front-greeting.jpg"
+          ],
+          "use": "相机外形参考，通过上传裁切 API 提取，未重绘",
+          "crop": {
+            "x": 1100,
+            "y": 770,
+            "width": 210,
+            "height": 155
+          }
         }
       ]
     }

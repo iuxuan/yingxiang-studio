@@ -1,0 +1,9 @@
+{
+  "createdAt": "2026-11-06",
+  "tool": "built-in image_gen.imagegen",
+  "useCase": "precise-object-edit",
+  "input": "docs/assets/t08-20261106/front-greeting.jpg",
+  "output": "public/assets/comic/ginkgo-empty-v1.png",
+  "purpose": "无人物场景参考，固定道路、奶白桌方位与光线；重建区域为生成近似，非几何重建。",
+  "prompt": "Use case: precise-object-edit. Asset type: an empty environment reference for a serialized original comic. Input image 1 is the edit target. Remove the woman completely, including hair, raised hand, clothing, her camera and strap. Reconstruct only the areas hidden behind her as the continuation of the existing empty ginkgo-lined avenue and foliage. Preserve the original camera viewpoint, road vanishing point, curb positions, tree trunks, golden autumn foliage, warm afternoon lighting, realistic 3D rendering, and the cream-white rectangular table cropped at the lower-right edge, in its exact original image position. The table must stay at the right side and retain its simple rectangular pale tabletop and legs, with no added props. The result must contain zero people, no silhouettes or faces, no posters, signs, text, labels, letters, logos or a copy of the small AI generation label. Keep this a single uninterrupted landscape environment image, not a collage or a design sheet. Maintain a 4:3 landscape composition. Do not introduce new buildings, new furniture, or extra objects."
+}
