@@ -46,11 +46,12 @@ export interface AnchorSnapshot extends GenerationAnchor { visibility: 'VISIBLE'
 export function generationAnchorURL(account: string, project: string, image: string) {
   return `/api/generation-anchors/${account}/${project}/${image}`;
 }
-export interface GeneratedImage { id: string; source: "mock" | "ark"; references?: ReferenceSelection[]; anchors?: AnchorSnapshot[] }
+export interface GeneratedImage { id: string; source: 'mock' | 'ark' | 'upload'; references?: ReferenceSelection[]; anchors?: AnchorSnapshot[] }
 export interface PanelOutfit { characterId: string; costume: string }
 export interface Panel {
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
   emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView; anchorReferences?: AnchorSelection[];
+  previousImage?: GeneratedImage;
 }
 export interface ComicDraft {
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
@@ -149,7 +150,7 @@ function validAnchorSnapshots(snapshots: AnchorSnapshot[] | undefined) {
 
 function validGeneratedImage(asset: GeneratedImage | undefined, characters: Character[]) {
   if (asset === undefined) return true;
-  if (!asset || !isUUID(asset.id) || !['mock', 'ark'].includes(asset.source)) return false;
+  if (!asset || !isUUID(asset.id) || !['mock', 'ark', 'upload'].includes(asset.source)) return false;
   if (!validAnchorSnapshots(asset.anchors)) return false;
   if (asset.references === undefined) return true;
   if (!Array.isArray(asset.references) || asset.references.length > 2) return false;
@@ -191,6 +192,8 @@ export function isDraft(value: unknown): value is ComicDraft {
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= 0 && p.sketchIndex < 8
       && (p.referenceView === undefined || referenceViews.some(view => view.id === p.referenceView))
       && validGeneratedImage(p.generatedImage, draft.characters)
+      && (p.previousImage === undefined || (!!p.generatedImage && validGeneratedImage(p.previousImage, draft.characters)
+        && p.previousImage.id !== p.generatedImage.id))
       && (p.anchorReferences === undefined || (Array.isArray(p.anchorReferences) && p.anchorReferences.length <= 3
         && p.anchorReferences.every(selection => {
           const anchor = draft.anchors?.find(anchor => anchor.id === selection?.anchorId);

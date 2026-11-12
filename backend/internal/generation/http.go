@@ -37,14 +37,25 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 	}
 
 	router.GET("/api/panel-images/:accountID/:id", auth.RequireUser(false), func(c *gin.Context) {
-		id, err := uuid.Parse(c.Param("id"))
-		if err != nil || id.String() != c.Param("id") {
+		id := c.Param("id")
+		if !canonicalID(id) {
 			c.Status(http.StatusNotFound)
 			return
 		}
-		c.Header("Content-Type", "image/jpeg")
-		c.File(filepath.Join(root, identity.CurrentUser(c).ID, id.String()+".jpg"))
+		dir := filepath.Join(root, identity.CurrentUser(c).ID)
+		for _, asset := range []struct{ extension, contentType string }{
+			{".jpg", "image/jpeg"}, {".png", "image/png"},
+		} {
+			path := filepath.Join(dir, id+asset.extension)
+			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+				c.Header("Content-Type", asset.contentType)
+				c.File(path)
+				return
+			}
+		}
+		c.Status(http.StatusNotFound)
 	})
+	router.POST("/api/panel-images/upload", auth.RequireUploadUser(), uploadPanelImage(projects.Get, root))
 
 	router.GET("/api/panel-images", auth.RequireUser(false), func(c *gin.Context) {
 		available := "off"

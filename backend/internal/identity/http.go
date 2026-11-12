@@ -154,13 +154,17 @@ func (h *Handler) me(c *gin.Context) {
 	c.JSON(200, gin.H{"user": session.User})
 }
 func (h *Handler) writeGuard() gin.HandlerFunc {
+	return h.writeGuardFor("application/json", "请使用 JSON 请求。")
+}
+
+func (h *Handler) writeGuardFor(contentType, formatError string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.GetHeader("Origin") != h.origin || c.GetHeader("Sec-Fetch-Site") == "cross-site" {
 			fail(c, 403, "请求来源不受支持。")
 			return
 		}
-		if c.ContentType() != "application/json" {
-			fail(c, 415, "请使用 JSON 请求。")
+		if c.ContentType() != contentType {
+			fail(c, 415, formatError)
 			return
 		}
 		session, err := h.lookup(c)
@@ -280,10 +284,22 @@ func (h *Handler) logout(c *gin.Context) { h.finish(c, nil, nil) }
 
 // RequireUser applies the same session and write-source checks to business routes.
 func (h *Handler) RequireUser(write bool) gin.HandlerFunc {
+	if write {
+		return h.requireUser(h.writeGuard())
+	}
+	return h.requireUser(nil)
+}
+
+// RequireUploadUser applies the write checks to a multipart image upload.
+func (h *Handler) RequireUploadUser() gin.HandlerFunc {
+	return h.requireUser(h.writeGuardFor("multipart/form-data", "请使用图片上传表单。"))
+}
+
+func (h *Handler) requireUser(guard gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var session Session
-		if write {
-			h.writeGuard()(c)
+		if guard != nil {
+			guard(c)
 			if c.IsAborted() {
 				return
 			}
@@ -305,7 +321,7 @@ func (h *Handler) RequireUser(write bool) gin.HandlerFunc {
 			return
 		}
 		accountID := c.GetHeader("X-Account-ID")
-		if !write && c.Param("accountID") != "" {
+		if guard == nil && c.Param("accountID") != "" {
 			accountID = c.Param("accountID")
 		}
 		if accountID != session.User.ID {

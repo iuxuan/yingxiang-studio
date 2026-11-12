@@ -9,6 +9,28 @@ function memory(initial = null) {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
 }
 
+test('旧稿可读取，采用上传图后能保存与恢复上一张', () => {
+  const draft = createSampleDraft();
+  const panel = draft.panels[2];
+  const original = { id: crypto.randomUUID(), source: 'ark' };
+  const candidate = { id: crypto.randomUUID(), source: 'upload' };
+  panel.generatedImage = original;
+  assert.equal(isDraft(draft), true);
+
+  panel.generatedImage = candidate;
+  panel.previousImage = original;
+  const storage = memory();
+  assert.equal(saveDraft(storage, draft, null).status, 'saved');
+  const reopened = loadDraft(storage).draft.panels[2];
+  assert.deepEqual(reopened.generatedImage, candidate);
+  assert.deepEqual(reopened.previousImage, original);
+
+  panel.previousImage = candidate;
+  assert.equal(isDraft(draft), false);
+  delete panel.generatedImage;
+  assert.equal(isDraft(draft), false);
+});
+
 test('原型风格与阅读设置沿用已约定的 API 枚举', () => {
   const settings = contract.components.schemas.RenderSettings.properties;
   assert.deepEqual(styleOptions.map(style => style.id), settings.stylePreset.enum);

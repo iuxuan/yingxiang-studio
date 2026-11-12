@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-12",
+  "test": "Playwright on the real Vue app, local Go API and isolated PostgreSQL",
+  "savedPanels": [
+    {
+      "narrative": "摄影社在这边",
+      "sha256": "5aaa86f8276331262dce0f96842730bf74c6a6c7a61b9b57fbb6d0486e54f48c",
+      "dialogues": [
+        "摄影社在这边。"
+      ]
+    },
+    {
+      "narrative": "学姐转头邀请",
+      "sha256": "b9424fd971bf8abe03ea96ff3eb1255353d9a42ab45679cabbc654710cd26003",
+      "dialogues": [
+        "要一起去拍日落吗？"
+      ]
+    },
+    {
+      "narrative": "沿银杏道出发",
+      "sha256": "5df8657c233651f87ae00cd11e8baffa93799fa34b862a97d55134d8968ece2a",
+      "dialogues": [
+        "那就跟上吧。"
+      ]
+    }
+  ],
+  "adoptedCandidateSHA256": "569a3d64912c583d97e79e3d2c053ccdef7d6681a1eb3b0e2213831803028d03",
+  "desktopComparison": true,
+  "narrowWidths": [
+    390,
+    320
+  ],
+  "oldImageAfterUploadAndDiscard": true,
+  "adoptedSavedReopened": true,
+  "restoredSavedReopened": true,
+  "lateUploadDiscardedAfterEditAndRevert": true,
+  "browserErrors": 0,
+  "arkCalls": 0,
+  "failedRetryPreservedCandidate": true,
+  "explicitMockRetrySucceeded": true,
+  "delayedGenerationDiscardedAfterSwitch": true
+}

@@ -48,6 +48,26 @@ test('服务未启动时访客可进入编辑，登录不能被模拟为成功',
   assert.equal(await auth.authenticate('register', { username: 'artist_a', password: 'correct-password' }), false);
 });
 
+test('候选图上传保留表单内容与会话检查所需的请求头', async () => {
+  const auth = createAuthClient(async (url, options) => {
+    if (url.endsWith('/session')) return response(signedIn);
+    const request = new Request(`http://127.0.0.1${url}`, options);
+    assert.match(request.headers.get('content-type'), /^multipart\/form-data; boundary=/);
+    assert.equal(request.headers.get('x-account-id'), signedIn.user.id);
+    assert.equal(request.headers.get('x-xsrf-token'), signedIn.csrfToken);
+    const body = await request.formData();
+    assert.equal(body.get('panelId'), 'panel-a');
+    assert.equal(body.get('image').name, 'candidate.png');
+    assert.equal(await body.get('image').text(), 'image bytes');
+    return response({ source: 'upload' }, 201);
+  });
+  await auth.refresh();
+  const form = new FormData();
+  form.set('panelId', 'panel-a');
+  form.set('image', new Blob(['image bytes'], { type: 'image/png' }), 'candidate.png');
+  assert.deepEqual(await auth.api('/api/panel-images/upload', 'POST', form, signedIn.user.id), { source: 'upload' });
+});
+
 test('进行中的会话刷新不会迟到覆盖刚完成的登录', async () => {
   let resolveSession, sessionCalls = 0;
   const pending = new Promise(resolve => { resolveSession = resolve; });

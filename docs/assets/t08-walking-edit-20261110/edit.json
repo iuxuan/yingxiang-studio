@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-10",
+  "tool": "built-in image_gen.imagegen",
+  "useCase": "identity-preserve",
+  "editTarget": "docs/assets/t08-scene-prop-20261106/back-scene-prop.jpg",
+  "originalSHA256": "5df8657c233651f87ae00cd11e8baffa93799fa34b862a97d55134d8968ece2a",
+  "candidate": "docs/assets/t08-walking-edit-20261110/back-walking-candidate.png",
+  "candidateSHA256": "569a3d64912c583d97e79e3d2c053ccdef7d6681a1eb3b0e2213831803028d03",
+  "imageGenCalls": 1,
+  "arkCalls": 0,
+  "prompt": "Use case: identity-preserve.\nAsset type: a local pose edit for panel 3 of an original 3D semi-realistic campus comic, \"沿银杏道出发\".\nInput image 1 is the edit target. Make the existing adult woman clearly walk away from us at a relaxed, ordinary pace, straight toward the avenue's vanishing point. Modify only the limb pose and tiny surrounding areas needed for natural contact shadows. Show the two boots separated in depth: her left foot is planted one normal step farther up the path, and her right heel is distinctly lifted behind, with the rear outsole slightly visible as that foot pushes off. Give her knees natural, unequal flexion and her relaxed arms a small opposite swing (right arm a little forward, left arm a little back). Keep the head facing directly away. The movement must read clearly as one walking stride even at thumbnail size.\nMatch this exact full-body rear-view framing, 4:3 aspect ratio, camera height and focal perspective, figure position and scale. Keep the same woman's black-to-silver wavy hair silhouette and length, black blazer, pleated skirt, black tights, black ankle boots, proportions, and all costume details. Retain the original path, tree trunks, leaf canopy, curb lines, table at the lower right with the same crop, and afternoon color and light. The chest camera remains fully hidden from this rear viewpoint. Preserve any existing generation label. Return one continuous comic panel with the same illustration finish; no added people, accessories, lettering, panels, or speech bubbles."
+}

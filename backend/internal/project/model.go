@@ -50,6 +50,7 @@ type Panel struct {
 	Continuity       string            `json:"continuity"`
 	Dialogues        []Dialogue        `json:"dialogues"`
 	GeneratedImage   *GeneratedImage   `json:"generatedImage,omitempty"`
+	PreviousImage    *GeneratedImage   `json:"previousImage,omitempty"`
 	Outfits          []PanelOutfit     `json:"outfits,omitempty"`
 	ReferenceView    string            `json:"referenceView,omitempty"`
 	AnchorReferences []AnchorSelection `json:"anchorReferences,omitempty"`
@@ -170,11 +171,17 @@ func (d Draft) Validate() error {
 		if !validAnchorSelections(p.AnchorReferences, anchors) {
 			return invalid
 		}
-		if asset := p.GeneratedImage; asset != nil {
+		if p.PreviousImage != nil && (p.GeneratedImage == nil || p.PreviousImage.ID == p.GeneratedImage.ID) {
+			return invalid
+		}
+		for _, asset := range []*GeneratedImage{p.GeneratedImage, p.PreviousImage} {
+			if asset == nil {
+				continue
+			}
 			if !validAnchorSnapshots(asset.Anchors) {
 				return invalid
 			}
-			if !validID(asset.ID) || !oneOf(asset.Source, "mock", "ark") || len(asset.References) > 2 {
+			if !validID(asset.ID) || !oneOf(asset.Source, "mock", "ark", "upload") || len(asset.References) > 2 {
 				return invalid
 			}
 			seen := map[string]bool{}
