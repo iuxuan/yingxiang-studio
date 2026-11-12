@@ -157,6 +157,13 @@ func TestModelValidation(t *testing.T) {
 		"blank_title":      func(d *Draft) { d.Title = "   " },
 		"null_dialogues":   func(d *Draft) { d.Panels[0].Dialogues = nil },
 		"invalid_layout":   func(d *Draft) { d.Direction = "RIGHT_TO_LEFT" },
+		"previous_without_current": func(d *Draft) {
+			d.Panels[0].PreviousImage = &GeneratedImage{ID: uuid.NewString(), Source: "upload"}
+		},
+		"duplicate_artwork": func(d *Draft) {
+			image := &GeneratedImage{ID: uuid.NewString(), Source: "upload"}
+			d.Panels[0].PreviousImage, d.Panels[0].GeneratedImage = image, image
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			copy := fixture(t)
@@ -167,6 +174,32 @@ func TestModelValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestArtworkReplacementAndRestorePersist(t *testing.T) {
+	r := router(t, poolForTest(t))
+	artist := register(t, r, "artwork_artist")
+	draft := fixture(t)
+	index := 2
+	original := &GeneratedImage{ID: uuid.NewString(), Source: "ark"}
+	candidate := &GeneratedImage{ID: uuid.NewString(), Source: "upload"}
+	draft.Panels[index].GeneratedImage = original
+	initial := readDraft(t, call(r, artist, "POST", "/api/projects", draft))
+	url := "/api/projects/" + draft.ID
+	saved := initial
+	saved.Panels[index].GeneratedImage, saved.Panels[index].PreviousImage = candidate, original
+	readDraft(t, call(r, artist, "PUT", url+"/draft", saved))
+	read := readDraft(t, call(r, artist, "GET", url, nil))
+	if !reflect.DeepEqual(read.Panels[index].GeneratedImage, candidate) || !reflect.DeepEqual(read.Panels[index].PreviousImage, original) {
+		t.Fatal("could not reopen both images after replacing the adopted artwork")
+	}
+	read.Panels[index].GeneratedImage, read.Panels[index].PreviousImage = read.Panels[index].PreviousImage, read.Panels[index].GeneratedImage
+	readDraft(t, call(r, artist, "PUT", url+"/draft", read))
+	restored := readDraft(t, call(r, artist, "GET", url, nil))
+	if !reflect.DeepEqual(restored.Panels[index].GeneratedImage, original) || !reflect.DeepEqual(restored.Panels[index].PreviousImage, candidate) {
+		t.Fatal("could not reopen both images after restoring the previous artwork")
+	}
+}
+
 func TestProjectLifecycleIsolationAndConflicts(t *testing.T) {
 	pool := poolForTest(t)
 	r := router(t, pool)

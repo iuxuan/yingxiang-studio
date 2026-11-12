@@ -628,13 +628,6 @@
   margin-bottom: 20px;
 }
 .panel-generation p { margin: 8px 0; }
-.panel-candidate img {
-  display: block;
-  width: min(100%, 480px);
-  height: auto;
-  margin-bottom: 10px;
-}
-.panel-candidate .wb-button { margin-right: 8px; }
 
 .webtoon-reader {
   background: #fffcf8;
