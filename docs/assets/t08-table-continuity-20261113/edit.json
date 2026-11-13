@@ -1,0 +1,18 @@
+{
+  "date": "2026-11-13",
+  "tool": "built-in image_gen.imagegen",
+  "useCase": "precise-object-edit",
+  "editTarget": "docs/assets/t08-walking-edit-20261110/back-walking-candidate.png",
+  "reference": "docs/assets/t08-scene-prop-20261106/left-scene-prop.jpg",
+  "candidate": "docs/assets/t08-table-continuity-20261113/back-table-candidate.png",
+  "imageGenCalls": 1,
+  "arkCalls": 0,
+  "prompt": "Use case: precise-object-edit.\nAsset type: panel 3 of an original 3D semi-realistic campus comic.\nInput image 1 is the ONLY edit target: the adult woman walking away down the golden ginkgo avenue. Input image 2 is a continuity reference for the physical cream-white table from the preceding panel, not an additional panel to output.\n\nPrimary request: correct only the table and its immediate contact shadows in the lower-right foreground of image 1 so the scene reads as the same place moments after image 2. The table in image 1 currently appears as a tiny different corner at the far right. Make it read as the same normal waist-height rectangular table seen in image 2, stationary beside the right edge of the walking lane, on the camera-side of the woman who is now walking farther away.\nBring the table's leftmost visible corner inward to approximately 65 percent of the canvas width, instead of the current 83 percent. The visible tabletop should occupy about the right third of the frame, with its right-hand end continuing naturally beyond the right crop. Keep its tabletop at about the lower quarter of the picture; its straight square legs extend down to the foreground and can be cropped at the bottom. Match image 2's shallow smooth apron, thin plain cream tabletop with slight overhang, square straight legs, material, color and lighting. No extra horizontal foot-level rails or decorative braces. Use coherent perspective and a contact shadow on the existing pavement. The table must stay fully to the right of the woman's silhouette.\n\nInvariants: preserve the entire walking woman's pose, silhouette, figure scale and location, visible sole and lifted heel, black-to-silver long wavy hair, black cropped jacket, white shirt, black pleated skirt, opaque black tights and boots. She is the same 24-year-old original character. Do not alter the body or introduce any accessories. The camera remains on her chest, fully hidden in this rear view. Keep the road's vanishing point, left and central trees, all curb lines, ginkgo canopy, afternoon light, and the existing wide 4:3 composition. Restrict changes to the table and its immediate footprint. Preserve any existing generation marking.\nReturn ONE continuous full comic panel, not a collage or a comparison sheet. Do not add people, signs, letters or speech balloons.",
+  "editTargetSHA256": "569a3d64912c583d97e79e3d2c053ccdef7d6681a1eb3b0e2213831803028d03",
+  "referenceSHA256": "b9424fd971bf8abe03ea96ff3eb1255353d9a42ab45679cabbc654710cd26003",
+  "candidateSHA256": "933785f12e2c85ca639c59744a8ba2e0f4b0ae58053d2f609d17920c75bf81da",
+  "candidateSize": [
+    1448,
+    1086
+  ]
+}

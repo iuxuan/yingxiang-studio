@@ -1,0 +1,130 @@
+{
+  "date": "2026-11-13",
+  "method": "Playwright CLI on the real Vue reader with isolated read-only API fixtures",
+  "desktop": {
+    "width": 1440,
+    "height": 1000
+  },
+  "fixturePanelCount": 8,
+  "reviewedPanels": 3,
+  "otherPanels": "five unchanged built-in samples, outside this image review",
+  "arkCalls": 0,
+  "original": [
+    {
+      "name": "摄影社在这边",
+      "dialogues": [
+        "摄影社在这边。"
+      ],
+      "size": [
+        1792,
+        1344
+      ],
+      "hash": "5aaa86f8276331262dce0f96842730bf74c6a6c7a61b9b57fbb6d0486e54f48c"
+    },
+    {
+      "name": "学姐转头邀请",
+      "dialogues": [
+        "要一起去拍日落吗？"
+      ],
+      "size": [
+        1792,
+        1344
+      ],
+      "hash": "b9424fd971bf8abe03ea96ff3eb1255353d9a42ab45679cabbc654710cd26003"
+    },
+    {
+      "name": "沿银杏道出发",
+      "dialogues": [
+        "那就跟上吧。"
+      ],
+      "size": [
+        1448,
+        1086
+      ],
+      "hash": "569a3d64912c583d97e79e3d2c053ccdef7d6681a1eb3b0e2213831803028d03"
+    }
+  ],
+  "revised": [
+    {
+      "name": "摄影社在这边",
+      "dialogues": [
+        "摄影社在这边。"
+      ],
+      "size": [
+        1792,
+        1344
+      ],
+      "hash": "5aaa86f8276331262dce0f96842730bf74c6a6c7a61b9b57fbb6d0486e54f48c"
+    },
+    {
+      "name": "学姐转头邀请",
+      "dialogues": [
+        "要一起去拍日落吗？"
+      ],
+      "size": [
+        1792,
+        1344
+      ],
+      "hash": "b9424fd971bf8abe03ea96ff3eb1255353d9a42ab45679cabbc654710cd26003"
+    },
+    {
+      "name": "沿银杏道出发",
+      "dialogues": [
+        "那就跟上吧。"
+      ],
+      "size": [
+        1448,
+        1086
+      ],
+      "hash": "933785f12e2c85ca639c59744a8ba2e0f4b0ae58053d2f609d17920c75bf81da"
+    }
+  ],
+  "reopened": [
+    {
+      "name": "摄影社在这边",
+      "dialogues": [
+        "摄影社在这边。"
+      ],
+      "size": [
+        1792,
+        1344
+      ],
+      "hash": "5aaa86f8276331262dce0f96842730bf74c6a6c7a61b9b57fbb6d0486e54f48c"
+    },
+    {
+      "name": "学姐转头邀请",
+      "dialogues": [
+        "要一起去拍日落吗？"
+      ],
+      "size": [
+        1792,
+        1344
+      ],
+      "hash": "b9424fd971bf8abe03ea96ff3eb1255353d9a42ab45679cabbc654710cd26003"
+    },
+    {
+      "name": "沿银杏道出发",
+      "dialogues": [
+        "那就跟上吧。"
+      ],
+      "size": [
+        1448,
+        1086
+      ],
+      "hash": "933785f12e2c85ca639c59744a8ba2e0f4b0ae58053d2f609d17920c75bf81da"
+    }
+  ],
+  "mobile": {
+    "width": 390,
+    "documentWidth": 390,
+    "panelVisible": true
+  },
+  "mobile320": {
+    "width": 320,
+    "documentWidth": 320,
+    "panelVisible": true
+  },
+  "screenshotHeight": 1709,
+  "browserErrors": 0,
+  "writeRequests": 0
+}
