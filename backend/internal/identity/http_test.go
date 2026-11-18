@@ -83,6 +83,31 @@ func TestGuardsAndUnavailableStore(t *testing.T) {
 	requireStatus(t, invoke(router, "POST", "/api/auth/logout", "{}", h.origin, "wrong", &http.Cookie{Name: CookieName, Value: strings.Repeat("a", 43)}), 503)
 }
 
+func TestGenerationRouteDeadlines(t *testing.T) {
+	h, err := NewHandler(brokenStore{}, Options{Cost: bcrypt.MinCost})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := h.Router()
+	for _, route := range []struct {
+		path    string
+		timeout time.Duration
+	}{
+		{"/api/storyboard-plans", 50 * time.Second},
+		{"/api/panel-images", 125 * time.Second},
+		{"/api/projects", 5 * time.Second},
+	} {
+		router.POST(route.path, func(c *gin.Context) {
+			deadline, ok := c.Request.Context().Deadline()
+			if remaining := time.Until(deadline); !ok || remaining > route.timeout || remaining < route.timeout-time.Second {
+				t.Errorf("%s deadline remaining %v, want about %v", route.path, remaining, route.timeout)
+			}
+			c.Status(http.StatusNoContent)
+		})
+		requireStatus(t, invoke(router, http.MethodPost, route.path, "", "", "", nil), http.StatusNoContent)
+	}
+}
+
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn, err := devconfig.DatabaseURL()

@@ -81,7 +81,7 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 			Anchors            []project.AnchorSelection    `json:"anchors"`
 			UseSavedAnchors    bool                         `json:"useSavedAnchors"`
 		}
-		if c.ShouldBindJSON(&input) != nil || strings.TrimSpace(input.Prompt) == "" || input.Sketch < 0 || input.Sketch > 7 {
+		if c.ShouldBindJSON(&input) != nil || strings.TrimSpace(input.Prompt) == "" || input.Sketch < project.NoSampleSketch || input.Sketch > 7 {
 			c.JSON(400, gin.H{"error": "请检查当前分镜的内容。"})
 			return
 		}
@@ -121,7 +121,7 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 			if input.SamplePreset == "campus-club-3d" {
 				atlas = campus3D
 			}
-			data, err = sample(atlas, input.Sketch)
+			data, err = sample(atlas, max(0, input.Sketch))
 		}
 		if err != nil {
 			c.JSON(502, gin.H{"error": err.Error()})

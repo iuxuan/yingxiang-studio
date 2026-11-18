@@ -38,6 +38,9 @@ type PanelOutfit struct {
 	CharacterID string `json:"characterId"`
 	Costume     string `json:"costume"`
 }
+
+const NoSampleSketch = -1
+
 type Panel struct {
 	ID               string            `json:"id"`
 	Narrative        string            `json:"narrative"`
@@ -192,7 +195,7 @@ func (d Draft) Validate() error {
 				seen[ref.CharacterID] = true
 			}
 		}
-		if !oneOf(p.ReferenceView, "", "FRONT", "LEFT", "BACK", "RIGHT") || !add(p.ID) || p.SketchIndex < 0 || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
+		if !oneOf(p.ReferenceView, "", "FRONT", "LEFT", "BACK", "RIGHT") || !add(p.ID) || p.SketchIndex < NoSampleSketch || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
 			return invalid
 		}
 		for _, s := range []string{p.Narrative, p.Scene, p.Angle, p.Action, p.Emotion, p.Continuity} {

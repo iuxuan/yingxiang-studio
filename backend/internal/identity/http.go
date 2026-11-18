@@ -68,8 +68,13 @@ func (h *Handler) Router() *gin.Engine {
 		c.Header("Cache-Control", "no-store")
 		c.Header("X-Content-Type-Options", "nosniff")
 		timeout := 5 * time.Second
-		if c.Request.Method == http.MethodPost && c.FullPath() == "/api/panel-images" {
-			timeout = 125 * time.Second
+		if c.Request.Method == http.MethodPost {
+			switch c.FullPath() {
+			case "/api/panel-images":
+				timeout = 125 * time.Second
+			case "/api/storyboard-plans":
+				timeout = 50 * time.Second
+			}
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 		defer cancel()
