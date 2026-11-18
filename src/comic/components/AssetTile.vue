@@ -2,7 +2,7 @@
 import { computed, ref, useId, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
 import { campusAssets } from '../campusSample.ts';
-import type { ComicDraft, GeneratedImage } from '../draft.ts';
+import { NO_SAMPLE_SKETCH, type ComicDraft, type GeneratedImage } from '../draft.ts';
 const props = withDefaults(defineProps<{ index: number; label?: string; portrait?: boolean; preset?: ComicDraft['samplePreset']; generated?: GeneratedImage; fit?: boolean }>(), { label: '预设样例插画', portrait: false, fit: false });
 const position = computed(() => `${(props.index % 4) * 100 / 3}% ${Math.floor(props.index / 4) * 100 / 3}%`);
 const clipId = `atlas-${useId()}`;
@@ -17,6 +17,10 @@ watch(src, () => { failed.value = false; });
 <template>
   <img v-if="src && !failed" :src="src" class="asset-tile generated-tile"
     :alt="generated?.source === 'mock' ? '模拟分镜' : '已采用的分镜图'" @error="failed = true">
+  <div v-else-if="index === NO_SAMPLE_SKETCH" class="asset-tile blank-tile" role="img"
+    :aria-label="generated ? '已采用图片不可用' : '待绘制'">
+    {{ generated ? '图片不可用' : '待绘制' }}
+  </div>
   <img v-else-if="face" :src="face" class="asset-tile generated-tile face-tile" :alt="label">
   <svg v-else-if="fit" viewBox="0 0 1 1" class="asset-tile fitted-atlas" role="img"
     :aria-label="src && failed ? `已采用图片不可用，当前显示${label}` : label">
@@ -29,5 +33,6 @@ watch(src, () => { failed.value = false; });
 </template>
 
 <style scoped>
+.asset-tile.blank-tile { display: grid; place-items: center; background: #f0eeeb; color: #55514c; font-size: .875rem; }
 .face-tile { object-fit: cover; object-position: 50% 25%; }
 </style>

@@ -1175,7 +1175,8 @@
                 },
                 "sketchIndex": {
                   "type": "integer",
-                  "minimum": 0,
+                  "description": "-1 means the panel has no built-in sample image.",
+                  "minimum": -1,
                   "maximum": 7
                 },
                 "referenceView": {

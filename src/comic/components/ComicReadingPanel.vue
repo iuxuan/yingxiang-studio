@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { panelArtIndex } from '../draft.ts';
 import { computed } from 'vue';
 import type { ComicDraft, Panel } from '../draft.ts';
 import AssetTile from './AssetTile.vue';
@@ -11,7 +12,7 @@ function speaker(id: string | null) { return props.draft.characters.find(person 
 <template>
   <figure class="comic-reading-panel" :class="{ 'lengthy-lettering': lengthy }" :aria-label="panel.narrative || '漫画分镜'">
     <div class="comic-art">
-      <AssetTile :preset="draft.samplePreset" :generated="panel.generatedImage" :index="8 + panel.sketchIndex"
+      <AssetTile :preset="draft.samplePreset" :generated="panel.generatedImage" :index="panelArtIndex(panel)"
         :label="`${panel.narrative || '分镜'} · 内置样例`" fit />
     </div>
     <figcaption v-if="lines.length" class="comic-lettering">

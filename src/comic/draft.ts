@@ -2,6 +2,7 @@ import fixture from '../../docs/examples/eight-panel-storyboard.json' with { typ
 
 import { createCampusSampleDraft } from './campusSample.ts';
 
+export const NO_SAMPLE_SKETCH = -1;
 export const STORAGE_KEY = 'yingxiang:comic-draft:v1';
 export const styleOptions = [
   { id: 'CN_COLOR_CLEARLINE', name: '国漫 · 清线彩色', note: '清楚线稿，温暖日常', mark: '彩' },
@@ -53,6 +54,10 @@ export interface Panel {
   emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView; anchorReferences?: AnchorSelection[];
   previousImage?: GeneratedImage;
 }
+export function panelArtIndex(panel: Panel) {
+  return panel.sketchIndex === NO_SAMPLE_SKETCH ? NO_SAMPLE_SKETCH : 8 + panel.sketchIndex;
+}
+
 export interface ComicDraft {
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
   samplePreset?: 'campus-club' | 'campus-club-3d';
@@ -189,7 +194,7 @@ export function isDraft(value: unknown): value is ComicDraft {
   return draft.title.length <= 80 && draft.storyBrief.length <= 1200 && draft.characters.every(c => c.name.length <= 40 && c.appearance.length <= 500 && c.costume.length <= 300 && c.traits.length <= 300
       && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
         && Object.entries({ age: 20, gender: 20, occupation: 80, summary: 120, backstory: 1200, notes: 1200 }).every(([key, max]) => typeof c.details![key as keyof CharacterDetails] === 'string' && c.details![key as keyof CharacterDetails].length <= max))))
-    && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= 0 && p.sketchIndex < 8
+    && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= NO_SAMPLE_SKETCH && p.sketchIndex < 8
       && (p.referenceView === undefined || referenceViews.some(view => view.id === p.referenceView))
       && validGeneratedImage(p.generatedImage, draft.characters)
       && (p.previousImage === undefined || (!!p.generatedImage && validGeneratedImage(p.previousImage, draft.characters)

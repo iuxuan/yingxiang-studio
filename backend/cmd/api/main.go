@@ -16,6 +16,7 @@ import (
 	"github.com/iuxuan/yingxiang-studio/backend/internal/devconfig"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/generation"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/identity"
+	"github.com/iuxuan/yingxiang-studio/backend/internal/planning"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/project"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -52,6 +53,7 @@ func main() {
 	router := handler.Router()
 	projects := project.Store{Pool: pool, ReferenceRoot: "../output/character-references"}
 	project.Register(router, handler, projects)
+	planning.Register(router, handler, strings.TrimSpace(os.Getenv("ARK_STORYBOARD_MODEL")), strings.TrimSpace(os.Getenv("ARK_API_KEY")))
 	generation.Register(router, handler, projects, os.Getenv("PANEL_GENERATION_MODE"), "../output/panel-images", "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
 	server := &http.Server{Addr: "127.0.0.1:8081", Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 135 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
 	listener, err := net.Listen("tcp", server.Addr)
