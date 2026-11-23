@@ -148,6 +148,14 @@ func TestModelValidation(t *testing.T) {
 	if err := d.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	for _, placement := range []string{"BELOW", "ABOVE", "OVERLAY_TOP", "OVERLAY_BOTTOM"} {
+		copy := fixture(t)
+		p := placement
+		copy.Panels[0].LetteringPlacement = &p
+		if err := copy.Validate(); err != nil {
+			t.Fatalf("valid placement %q rejected: %v", placement, err)
+		}
+	}
 	for name, mutate := range map[string]func(*Draft){
 		"foreign_cast":     func(d *Draft) { d.Panels[0].CharacterIDs = []string{uuid.NewString()} },
 		"missing_cast":     func(d *Draft) { d.Panels[0].CharacterIDs = nil },
@@ -157,6 +165,27 @@ func TestModelValidation(t *testing.T) {
 		"blank_title":      func(d *Draft) { d.Title = "   " },
 		"null_dialogues":   func(d *Draft) { d.Panels[0].Dialogues = nil },
 		"invalid_layout":   func(d *Draft) { d.Direction = "RIGHT_TO_LEFT" },
+		"empty_placement": func(d *Draft) {
+			p := ""
+			d.Panels[0].LetteringPlacement = &p
+		},
+		"unknown_placement": func(d *Draft) {
+			p := "CENTER"
+			d.Panels[0].LetteringPlacement = &p
+		},
+		"lowercase_placement": func(d *Draft) {
+			p := "below"
+			d.Panels[0].LetteringPlacement = &p
+		},
+		"thought_kind": func(d *Draft) {
+			d.Panels[0].Dialogues[0].Kind = "THOUGHT"
+		},
+		"too_many_dialogues": func(d *Draft) {
+			d.Panels[0].Dialogues = make([]Dialogue, 9)
+			for i := range d.Panels[0].Dialogues {
+				d.Panels[0].Dialogues[i] = Dialogue{ID: uuid.NewString(), Kind: "NARRATION", Text: "多一条"}
+			}
+		},
 		"previous_without_current": func(d *Draft) {
 			d.Panels[0].PreviousImage = &GeneratedImage{ID: uuid.NewString(), Source: "upload"}
 		},
@@ -343,7 +372,7 @@ func TestStrictDecode(t *testing.T) {
 	}
 	var valid map[string]any
 	_ = json.Unmarshal(data, &valid)
-	for _, kind := range []string{"missing", "null", "unknown", "trailing", "details_null"} {
+	for _, kind := range []string{"missing", "null", "unknown", "trailing", "details_null", "placement_null"} {
 		t.Run(kind, func(t *testing.T) {
 			var body map[string]any
 			_ = json.Unmarshal(data, &body)
@@ -356,6 +385,8 @@ func TestStrictDecode(t *testing.T) {
 				body["ownerId"] = "attacker"
 			case "details_null":
 				body["characters"].([]any)[0].(map[string]any)["details"] = nil
+			case "placement_null":
+				body["panels"].([]any)[0].(map[string]any)["letteringPlacement"] = nil
 			}
 			encoded, _ := json.Marshal(body)
 			if kind == "trailing" {
@@ -365,5 +396,62 @@ func TestStrictDecode(t *testing.T) {
 				t.Fatal("invalid JSON shape accepted")
 			}
 		})
+	}
+}
+
+func TestLetteringPlacementAndDialogueOrderPersist(t *testing.T) {
+	pool := poolForTest(t)
+	r := router(t, pool)
+	artist := register(t, r, "lettering_artist")
+	draft := fixture(t)
+	// Keep panel 0 without letteringPlacement (legacy omission), set explicit values on panels 1..4.
+	placements := []string{"BELOW", "ABOVE", "OVERLAY_TOP", "OVERLAY_BOTTOM"}
+	for i, val := range placements {
+		p := val
+		draft.Panels[i+1].LetteringPlacement = &p
+	}
+	speaker := draft.Panels[1].CharacterIDs[0]
+	draft.Panels[1].Dialogues = []Dialogue{
+		{ID: uuid.NewString(), SpeakerID: nil, Kind: "SFX", Text: "哗啦——"},
+		{ID: uuid.NewString(), SpeakerID: &speaker, Kind: "SPEECH", Text: "第一行\n第二行 <b>HTML</b>"},
+		{ID: uuid.NewString(), SpeakerID: nil, Kind: "NARRATION", Text: strings.Repeat("雨", 500)},
+		{ID: uuid.NewString(), SpeakerID: nil, Kind: "NARRATION", Text: "   "},
+		{ID: uuid.NewString(), SpeakerID: &speaker, Kind: "SPEECH", Text: strings.Repeat("abcde12345", 20)},
+		{ID: uuid.NewString(), SpeakerID: nil, Kind: "SFX", Text: "滴答"},
+		{ID: uuid.NewString(), SpeakerID: &speaker, Kind: "SPEECH", Text: "第七条"},
+		{ID: uuid.NewString(), SpeakerID: nil, Kind: "NARRATION", Text: "第八条"},
+	}
+	draft.Panels[2].Dialogues = []Dialogue{}
+	saved := readDraft(t, call(r, artist, "POST", "/api/projects", draft))
+	if saved.Panels[0].LetteringPlacement != nil {
+		t.Fatalf("legacy omitted placement was mutated to %v", *saved.Panels[0].LetteringPlacement)
+	}
+	for i, want := range placements {
+		got := saved.Panels[i+1].LetteringPlacement
+		if got == nil || *got != want {
+			t.Fatalf("panel %d placement = %v, want %s", i+1, got, want)
+		}
+	}
+	// Reorder dialogues and change placement, save update, reject stale revision & invalid enum.
+	stale := saved
+	stale.Panels = append([]Panel(nil), saved.Panels...)
+	saved.Panels[1].Dialogues = append([]Dialogue(nil), saved.Panels[1].Dialogues...)
+	saved.Panels[1].Dialogues[0], saved.Panels[1].Dialogues[1] = saved.Panels[1].Dialogues[1], saved.Panels[1].Dialogues[0]
+	nextPlacement := "ABOVE"
+	saved.Panels[0].LetteringPlacement = &nextPlacement
+	updated := readDraft(t, call(r, artist, "PUT", "/api/projects/"+draft.ID+"/draft", saved))
+	status(t, call(r, artist, "PUT", "/api/projects/"+draft.ID+"/draft", stale), 409)
+	bad := updated
+	bad.Panels = append([]Panel(nil), updated.Panels...)
+	invalidPlacement := "MIDDLE"
+	bad.Panels[0].LetteringPlacement = &invalidPlacement
+	status(t, call(r, artist, "PUT", "/api/projects/"+draft.ID+"/draft", bad), 422)
+	// Logout, recreate router, relogin, verify full persistence.
+	r = router(t, pool)
+	guest := session(t, call(r, artist, "POST", "/api/auth/logout", map[string]string{}), artist)
+	again := session(t, call(r, guest, "POST", "/api/auth/login", map[string]string{"username": "lettering_artist", "password": "long-test-password"}), guest)
+	reopened := readDraft(t, call(r, again, "GET", "/api/projects/"+draft.ID, nil))
+	if !reflect.DeepEqual(updated, reopened) {
+		t.Fatalf("reopened draft lost letteringPlacement or dialogue order/content")
 	}
 }

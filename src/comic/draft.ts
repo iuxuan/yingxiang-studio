@@ -40,7 +40,55 @@ export interface ReferenceSelection { characterId: string; versionId: string; vi
 export function activeCharacterVersion(character: Character) {
   return character.versions?.find(version => version.id === character.activeVersionId);
 }
+export const MAX_DIALOGUES_PER_PANEL = 8;
+export const dialogueKinds = [
+  { id: 'SPEECH', name: '对白' },
+  { id: 'NARRATION', name: '旁白' },
+  { id: 'SFX', name: '音效' },
+] as const;
+export type DialogueKind = typeof dialogueKinds[number]['id'];
+export const letteringPlacements = [
+  { id: 'BELOW', name: '画外下方', note: '默认安全，不遮挡画面' },
+  { id: 'ABOVE', name: '画外上方', note: '置于画面上方，不遮挡画面' },
+  { id: 'OVERLAY_TOP', name: '画内顶部', note: '叠放画面顶部，过高或溢出自动退到画外下方' },
+  { id: 'OVERLAY_BOTTOM', name: '画内底部', note: '叠放画面底部，过高或溢出自动退到画外下方' },
+] as const;
+export type LetteringPlacement = typeof letteringPlacements[number]['id'];
+export const DEFAULT_LETTERING_PLACEMENT: LetteringPlacement = 'BELOW';
+export function panelLetteringPlacement(panel: Pick<Panel, 'letteringPlacement'>): LetteringPlacement {
+  return panel.letteringPlacement ?? DEFAULT_LETTERING_PLACEMENT;
+}
 export interface Dialogue { id: string; speakerId: string | null; kind: string; text: string }
+export function dialogueLabel(dialogue: Pick<Dialogue, 'kind' | 'speakerId'>, characters: readonly Pick<Character, 'id' | 'name'>[]): string {
+  const speaker = characters.find(person => person.id === dialogue.speakerId)?.name.trim();
+  if (dialogue.kind === 'SFX') return speaker ? `音效 · ${speaker}` : '音效';
+  if (dialogue.kind === 'NARRATION') return speaker ? `旁白 · ${speaker}` : '旁白';
+  return speaker || '对白';
+}
+export function addDialogue(panel: Panel, defaults?: Partial<Pick<Dialogue, 'kind' | 'speakerId' | 'text'>>): Dialogue | null {
+  if (panel.dialogues.length >= MAX_DIALOGUES_PER_PANEL) return null;
+  const kind: DialogueKind = defaults?.kind === 'NARRATION' || defaults?.kind === 'SFX' || defaults?.kind === 'SPEECH'
+    ? defaults.kind
+    : (panel.characterIds.length ? 'SPEECH' : 'NARRATION');
+  const requestedSpeaker = defaults?.speakerId !== undefined ? defaults.speakerId : (kind === 'SPEECH' ? panel.characterIds[0] ?? null : null);
+  const speakerId = requestedSpeaker !== null && panel.characterIds.includes(requestedSpeaker) ? requestedSpeaker : null;
+  const entry: Dialogue = { id: crypto.randomUUID(), speakerId, kind, text: defaults?.text ?? '' };
+  panel.dialogues.push(entry);
+  return entry;
+}
+export function removeDialogue(panel: Panel, id: string): boolean {
+  const index = panel.dialogues.findIndex(line => line.id === id);
+  if (index < 0) return false;
+  panel.dialogues.splice(index, 1);
+  return true;
+}
+export function moveDialogue(panel: Panel, id: string, offset: -1 | 1): boolean {
+  const index = panel.dialogues.findIndex(line => line.id === id);
+  const destination = index + offset;
+  if (index < 0 || destination < 0 || destination >= panel.dialogues.length) return false;
+  [panel.dialogues[index], panel.dialogues[destination]] = [panel.dialogues[destination]!, panel.dialogues[index]!];
+  return true;
+}
 export interface GenerationAnchor { id: string; kind: 'SCENE' | 'PROP'; name: string; imageId: string; description: string }
 export interface AnchorSelection { anchorId: string; visibility: 'VISIBLE' | 'OCCLUDED' }
 export interface AnchorSnapshot extends GenerationAnchor { visibility: 'VISIBLE' | 'OCCLUDED' }
@@ -51,7 +99,7 @@ export interface GeneratedImage { id: string; source: 'mock' | 'ark' | 'upload';
 export interface PanelOutfit { characterId: string; costume: string }
 export interface Panel {
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
-  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView; anchorReferences?: AnchorSelection[];
+  emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; letteringPlacement?: LetteringPlacement; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView; anchorReferences?: AnchorSelection[];
   previousImage?: GeneratedImage;
 }
 export function panelArtIndex(panel: Panel) {
@@ -195,6 +243,7 @@ export function isDraft(value: unknown): value is ComicDraft {
       && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
         && Object.entries({ age: 20, gender: 20, occupation: 80, summary: 120, backstory: 1200, notes: 1200 }).every(([key, max]) => typeof c.details![key as keyof CharacterDetails] === 'string' && c.details![key as keyof CharacterDetails].length <= max))))
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= NO_SAMPLE_SKETCH && p.sketchIndex < 8
+      && (p.letteringPlacement === undefined || letteringPlacements.some(item => item.id === p.letteringPlacement))
       && (p.referenceView === undefined || referenceViews.some(view => view.id === p.referenceView))
       && validGeneratedImage(p.generatedImage, draft.characters)
       && (p.previousImage === undefined || (!!p.generatedImage && validGeneratedImage(p.previousImage, draft.characters)

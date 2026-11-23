@@ -1179,6 +1179,16 @@
                   "minimum": -1,
                   "maximum": 7
                 },
+                "letteringPlacement": {
+                  "type": "string",
+                  "enum": [
+                    "BELOW",
+                    "ABOVE",
+                    "OVERLAY_TOP",
+                    "OVERLAY_BOTTOM"
+                  ],
+                  "description": "本格整组文字位置偏好；缺省按画外下方（BELOW）渲染。"
+                },
                 "referenceView": {
                   "type": "string",
                   "enum": [

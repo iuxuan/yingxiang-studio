@@ -159,7 +159,12 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
     if ((event.target as HTMLInputElement).checked) selected.value.characterIds.push(id);
     else {
       selected.value.characterIds = selected.value.characterIds.filter(value => value !== id);
-      selected.value.dialogues.forEach(d => { if (d.speakerId === id) { d.speakerId = null; d.kind = 'NARRATION'; } });
+      selected.value.dialogues.forEach(d => {
+        if (d.speakerId === id) {
+          d.speakerId = null;
+          if (d.kind === 'SPEECH') d.kind = 'NARRATION';
+        }
+      });
     }
   }
   function speakerName(id: string | null) { return draft.value.characters.find(c => c.id === id)?.name || '旁白 / 文字'; }
