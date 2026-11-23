@@ -45,19 +45,29 @@
 .webtoon-beat.space-pause { padding-bottom:110px; }
 .webtoon-beat.space-scene { padding-bottom:150px; }
 .webtoon-beat.detail-beat { width:80%; margin-inline:auto; }
-.comic-reading-panel { margin:0; min-width:0; min-height:0; position:relative; display:flex; flex-direction:column; background:#fff; color:#252930; border:1px solid #282828; }
-.comic-art { min-width:0; min-height:0; position:relative; aspect-ratio:1; background:#fff; overflow:hidden; }
+.comic-reading-panel { margin:0; min-width:0; max-width:100%; position:relative; display:flex; flex-direction:column; background:#fff; color:#252930; border:1px solid #282828; }
+.comic-stage { position:relative; display:flex; flex-direction:column; min-width:0; width:100%; }
+.comic-art { min-width:0; width:100%; position:relative; aspect-ratio:1; background:#fff; overflow:hidden; flex-shrink:0; }
 .comic-art > .asset-tile { display:block; width:100%; height:100%; aspect-ratio:auto; object-fit:contain; background-image:none; background-color:#fff; }
 .comic-art > .fitted-atlas { background:none; }
-.comic-lettering { display:flex; flex-direction:column; gap:10px; padding:14px; min-height:0; text-align:left; position:absolute; left:0; right:0; bottom:0; pointer-events:none; }
-.comic-balloon { border:1px solid #343434; border-radius:45%; padding:12px 18px; max-width:85%; align-self:flex-end; position:relative; background:#fff; box-shadow:0 1px 3px #0002; pointer-events:auto; }
-.comic-balloon:not(.narration)::before { content:''; position:absolute; top:-5px; right:28px; width:10px; height:10px; background:white; border-left:1px solid #343434; border-top:1px solid #343434; transform:rotate(45deg); }
-.comic-balloon.narration { align-self:flex-start; border-radius:0; border-color:#666; background:#fffdf7f5; padding:9px 14px; }
-.comic-balloon.thought { border-style:dashed; }
-.comic-speaker { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
-.comic-balloon p { font-size:18px; line-height:1.65; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-.lengthy-lettering .comic-lettering { position:static; pointer-events:auto; flex-shrink:0; max-height:55%; overflow-y:auto; }
-.lengthy-lettering .comic-balloon { max-width:100%; border-radius:10px; }
+.comic-lettering { box-sizing:border-box; width:100%; min-width:0; display:flex; flex-direction:column; gap:10px; padding:12px 14px; text-align:left; background:#fffdf9; box-shadow:inset 0 1px 0 #e3ddd3; }
+.placement-above .comic-lettering { order:-1; box-shadow:inset 0 -1px 0 #e3ddd3; }
+.lettering-overlay .comic-lettering { position:absolute; inset-inline:0; z-index:1; background:transparent; box-shadow:none; pointer-events:none; }
+.placement-overlay_top .comic-lettering { top:0; }
+.placement-overlay_bottom .comic-lettering { bottom:0; }
+.comic-balloon { box-sizing:border-box; display:flex; flex-direction:column; gap:4px; max-width:92%; min-width:0; position:relative; padding:10px 14px; background:#fff; color:#252930; border:1.5px solid #2f333a; border-radius:14px; box-shadow:0 1px 3px #00000018; pointer-events:auto; }
+.comic-balloon.kind-speech { align-self:flex-end; background:#fffffffa; }
+.comic-balloon.kind-narration { align-self:flex-start; border-radius:3px; border:1px solid #756c60; border-left:3px solid #aa5b2c; background:#fffaf0fa; }
+.comic-balloon.kind-sfx { align-self:flex-start; border-radius:6px; border:1.5px dashed #b95322; background:#fff2e4fa; color:#5b260c; }
+.comic-speaker { display:inline-flex; align-items:center; align-self:flex-start; font-size:0.75rem; line-height:1.3; font-weight:600; color:#6b5c4d; letter-spacing:0.03em; overflow-wrap:anywhere; }
+.kind-narration .comic-speaker { color:#8a4920; }
+.kind-sfx .comic-speaker { color:#a64415; }
+.comic-balloon p { font-size:1.0625rem; line-height:1.65; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; text-wrap:pretty; }
+.kind-sfx p { font-weight:700; letter-spacing:0.05em; }
+.editor-live-panel .comic-lettering { padding:10px 12px; gap:8px; }
+.editor-live-panel .comic-balloon { padding:8px 12px; }
+.editor-live-panel .comic-balloon p { font-size:0.9375rem; line-height:1.55; }
+.lettering-fallback-notice { margin:0; padding:8px 12px; font-size:0.8125rem; line-height:1.5; color:#7c3a14; background:#fff4e8; border-top:1px solid #f0cfa9; text-align:left; }
 .chapter-end { text-align:center; margin:0; padding:0 10px 70px; font-size:16px; letter-spacing:5px; color:#6f695f; }
 .chapter-end span { display:block; margin-top:20px; font-size:13px; letter-spacing:1px; color:#968f84; }
 .strip-reading-footer { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-shrink:0; padding:8px 28px; min-height:48px; color:#92928e; background:#252729; border-top:1px solid #ffffff0e; font-size:12px; }
@@ -75,18 +85,16 @@
 .comic-sheet-heading { display:flex; justify-content:space-between; gap:10px; padding-bottom:10px; border-bottom:1px solid #c5c0b8; margin-bottom:12px; flex-shrink:0; }
 .comic-sheet-heading strong { font-size:clamp(12px,2cqw,15px); font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .comic-sheet-heading span { font-size:11px; white-space:nowrap; color:#92897b; }
-.comic-page-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:12px; min-height:0; flex:1; }
+.comic-page-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(min-content,auto)); align-content:start; align-items:start; gap:12px; flex:1; }
 .comic-page-grid.page-order-rtl { direction:rtl; }
-.comic-page-grid .comic-reading-panel { direction:ltr; min-height:0; overflow:hidden; }
-.comic-page-grid .comic-art { flex:1; aspect-ratio:auto; }
-.comic-page-grid .comic-lettering { padding:12px; gap:7px; }
-.comic-page-grid .comic-balloon { padding:8px 13px; }
-.comic-page-grid .comic-balloon p { font-size:clamp(14px,2.5cqw,18px); line-height:1.6; }
-.comic-page-grid .comic-balloon::before { width:7px; height:7px; top:-4px; right:20px; }
+.comic-page-grid .comic-reading-panel { direction:ltr; min-width:0; }
+.comic-page-grid .comic-lettering { padding:10px 12px; gap:8px; }
+.comic-page-grid .comic-balloon { padding:8px 11px; max-width:100%; }
+.comic-page-grid .comic-balloon p { font-size:clamp(0.875rem,0.78rem + 0.55cqw,1.0625rem); line-height:1.55; }
 .layout-opening > :first-child { grid-column:1/-1; }
 .layout-closing > :last-child { grid-column:1/-1; }
-.comic-page-grid.layout-pair { grid-template-columns:1fr; grid-template-rows:repeat(2,minmax(0,1fr)); }
-.comic-page-grid.layout-solo { grid-template-columns:1fr; grid-template-rows:1fr; }
+.comic-page-grid.layout-pair { grid-template-columns:1fr; grid-template-rows:repeat(2,minmax(min-content,auto)); }
+.comic-page-grid.layout-solo { grid-template-columns:1fr; grid-template-rows:minmax(min-content,auto); }
 .comic-folio { font-size:12px; padding-top:10px; text-align:center; flex-shrink:0; color:#aaa194; }
 .manga-sheet .comic-reading-panel { border-color:#151515; border-width:2px; }
 .manga-sheet .comic-page-grid { gap:8px; }
@@ -136,9 +144,9 @@
   .reader-format-tabs button { flex:1; min-height:38px; padding:5px 6px; font-size:13px; }
   .webtoon-chapter { padding-inline:10px; }
   .chapter-heading { padding:24px 12px 28px; }
-  .comic-lettering { padding:10px; }
-  .comic-balloon { padding:9px 14px; max-width:90%; }
-  .comic-balloon p { font-size:16px; }
+  .comic-lettering { padding:10px 12px; gap:8px; }
+  .comic-balloon { padding:9px 12px; max-width:96%; }
+  .comic-balloon p { font-size:1rem; line-height:1.6; }
   .strip-reading-footer { min-height:44px; padding:4px 12px; font-size:11px; }
   .strip-reading-footer > span:nth-child(2) { display:none; }
   .reader-bottom-bar { min-height:58px; padding:6px 10px; gap:8px; justify-content:center; }
@@ -151,10 +159,11 @@
   .comic-page-swiper .comic-sheet { width:min(calc(100cqw - 16px),780px); padding:9px; }
   .fit-page .comic-sheet { width:min(calc((100cqh - 20px) * .707),calc(100cqw - 16px),780px); }
   .comic-page-grid { gap:6px; }
-  .comic-page-grid .comic-lettering { padding:5px; }
-  .comic-page-grid .comic-balloon { padding:5px 7px; max-width:100%; border-radius:15px; }
-  .comic-page-grid .comic-balloon.narration { border-radius:0; }
-  .comic-page-grid .comic-balloon p { font-size:14px; line-height:1.5; }
+  .comic-page-grid .comic-lettering { padding:7px 8px; gap:6px; }
+  .comic-page-grid .comic-balloon { padding:6px 8px; max-width:100%; border-radius:10px; }
+  .comic-page-grid .comic-balloon.kind-narration { border-radius:3px; }
+  .comic-page-grid .comic-balloon.kind-sfx { border-radius:5px; }
+  .comic-page-grid .comic-balloon p { font-size:0.875rem; line-height:1.5; }
   .comic-sheet-heading { padding-bottom:6px; margin-bottom:7px; }
   .comic-sheet-heading span { font-size:10px; }
   .reader-edge-turn { display:none; }

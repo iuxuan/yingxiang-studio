@@ -51,13 +51,14 @@ type Panel struct {
 	Emotion          string            `json:"emotion"`
 	CharacterIDs     []string          `json:"characterIds"`
 	Continuity       string            `json:"continuity"`
-	Dialogues        []Dialogue        `json:"dialogues"`
-	GeneratedImage   *GeneratedImage   `json:"generatedImage,omitempty"`
-	PreviousImage    *GeneratedImage   `json:"previousImage,omitempty"`
-	Outfits          []PanelOutfit     `json:"outfits,omitempty"`
-	ReferenceView    string            `json:"referenceView,omitempty"`
-	AnchorReferences []AnchorSelection `json:"anchorReferences,omitempty"`
-	SketchIndex      int               `json:"sketchIndex"`
+	Dialogues          []Dialogue        `json:"dialogues"`
+	LetteringPlacement *string           `json:"letteringPlacement,omitempty"`
+	GeneratedImage     *GeneratedImage   `json:"generatedImage,omitempty"`
+	PreviousImage      *GeneratedImage   `json:"previousImage,omitempty"`
+	Outfits            []PanelOutfit     `json:"outfits,omitempty"`
+	ReferenceView      string            `json:"referenceView,omitempty"`
+	AnchorReferences   []AnchorSelection `json:"anchorReferences,omitempty"`
+	SketchIndex        int               `json:"sketchIndex"`
 }
 type GeneratedImage struct {
 	ID         string               `json:"id"`
@@ -195,7 +196,7 @@ func (d Draft) Validate() error {
 				seen[ref.CharacterID] = true
 			}
 		}
-		if !oneOf(p.ReferenceView, "", "FRONT", "LEFT", "BACK", "RIGHT") || !add(p.ID) || p.SketchIndex < NoSampleSketch || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
+		if !oneOf(p.ReferenceView, "", "FRONT", "LEFT", "BACK", "RIGHT") || (p.LetteringPlacement != nil && !oneOf(*p.LetteringPlacement, "BELOW", "ABOVE", "OVERLAY_TOP", "OVERLAY_BOTTOM")) || !add(p.ID) || p.SketchIndex < NoSampleSketch || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
 			return invalid
 		}
 		for _, s := range []string{p.Narrative, p.Scene, p.Angle, p.Action, p.Emotion, p.Continuity} {

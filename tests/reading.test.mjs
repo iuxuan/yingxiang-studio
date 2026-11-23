@@ -52,16 +52,38 @@ test('奇数页双页组无重复，窄屏单页完整保留原有顺序', () =>
   assert.deepEqual(groupReadingSpreads([], true), []);
 });
 
-test('长对白单独成页，零格与单格安全处理', () => {
+test('长对白、多条对白或多行换行单独成页，零格与单格安全处理', () => {
   const draft = createCampusSampleDraft();
   draft.panels[1].dialogues[0].text = '很长的对白'.repeat(40);
+  draft.panels[4].dialogues = Array.from({ length: 4 }, (_, i) => ({
+    id: crypto.randomUUID(), speakerId: null, kind: 'NARRATION', text: `第 ${i + 1} 条`,
+  }));
   const pages = composeReadingPages(draft.panels);
   const longPage = pages.find(page => page.panels.includes(draft.panels[1]));
+  const multiPage = pages.find(page => page.panels.includes(draft.panels[4]));
   assert.equal(longPage.panels.length, 1);
   assert.equal(longPage.layout, 'solo');
+  assert.equal(multiPage.panels.length, 1);
+  assert.equal(multiPage.layout, 'solo');
   assert.equal(pages.flatMap(page => page.panels).length, 8);
   assert.deepEqual(composeReadingPages([]), []);
   assert.equal(composeReadingPages([draft.panels[0]])[0].layout, 'solo');
+});
+
+test('切换三种阅读版式不改变文字位置偏好、对白顺序、图片与角色', () => {
+  const draft = createCampusSampleDraft();
+  draft.panels[0].letteringPlacement = 'ABOVE';
+  draft.panels[1].letteringPlacement = 'OVERLAY_TOP';
+  draft.panels[2].letteringPlacement = 'OVERLAY_BOTTOM';
+  draft.panels[0].dialogues.push({ id: crypto.randomUUID(), speakerId: null, kind: 'SFX', text: '沙沙——' });
+  const beforePanels = structuredClone(draft.panels);
+  const beforeCharacters = structuredClone(draft.characters);
+  for (const preset of readingPresets) {
+    applyReadingPreset(draft, preset.id);
+    assert.deepEqual(draft.panels, beforePanels);
+    assert.deepEqual(draft.characters, beforeCharacters);
+    assert.equal(draft.panels[3].letteringPlacement, undefined);
+  }
 });
 
 test('条漫留白区分对白节拍、停顿特写和场景转换', () => {

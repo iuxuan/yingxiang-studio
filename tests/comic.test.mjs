@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSampleDraft, isDraft, loadDraft, saveDraft, movePanel, storyWarnings, STORAGE_KEY, styleOptions } from '../src/comic/draft.ts';
+import {
+  addDialogue,
+  createSampleDraft,
+  dialogueLabel,
+  isDraft,
+  letteringPlacements,
+  loadDraft,
+  MAX_DIALOGUES_PER_PANEL,
+  moveDialogue,
+  movePanel,
+  panelLetteringPlacement,
+  removeDialogue,
+  saveDraft,
+  STORAGE_KEY,
+  storyWarnings,
+  styleOptions,
+} from '../src/comic/draft.ts';
 import contract from '../docs/contracts/comic-api.openapi.json' with { type: 'json' };
 import { createCampusSampleDraft } from '../src/comic/campusSample.ts';
 
@@ -154,4 +170,75 @@ test('非法或超长的角色详细资料不能覆盖已保存草稿', () => {
     assert.equal(saveDraft(storage, draft, null).status, 'invalid');
     assert.equal(storage.getItem(STORAGE_KEY), null);
   }
+});
+
+test('对白增删排序保持稳定 ID、8 条上限且不改分镜顺序，音效不显示为旁白', () => {
+  const draft = createSampleDraft();
+  const panel = draft.panels[0];
+  const panelOrderBefore = draft.panels.map(p => p.id);
+  panel.dialogues = [];
+  assert.equal(isDraft(draft), true);
+
+  const first = addDialogue(panel, { kind: 'SFX', text: '哗啦——' });
+  const second = addDialogue(panel, { kind: 'SPEECH', speakerId: panel.characterIds[0], text: '第一句\n换行' });
+  const third = addDialogue(panel, { kind: 'NARRATION', text: '   ' });
+  assert.ok(first && second && third);
+  assert.equal(new Set([first.id, second.id, third.id]).size, 3);
+  assert.equal(first.speakerId, null);
+  assert.equal(dialogueLabel(first, draft.characters), '音效');
+  assert.equal(dialogueLabel(third, draft.characters), '旁白');
+  assert.equal(dialogueLabel(second, draft.characters), draft.characters[0].name);
+
+  assert.equal(moveDialogue(panel, first.id, -1), false);
+  assert.equal(moveDialogue(panel, third.id, 1), false);
+  assert.equal(moveDialogue(panel, second.id, -1), true);
+  assert.deepEqual(panel.dialogues.map(d => d.id), [second.id, first.id, third.id]);
+  assert.deepEqual(draft.panels.map(p => p.id), panelOrderBefore);
+
+  assert.equal(removeDialogue(panel, third.id), true);
+  assert.equal(removeDialogue(panel, 'missing'), false);
+  assert.deepEqual(panel.dialogues.map(d => d.id), [second.id, first.id]);
+
+  while (panel.dialogues.length < MAX_DIALOGUES_PER_PANEL) {
+    assert.ok(addDialogue(panel, { kind: 'NARRATION', text: '补位' }));
+  }
+  assert.equal(addDialogue(panel), null);
+  assert.equal(panel.dialogues.length, 8);
+  assert.equal(isDraft(draft), true);
+});
+
+test('letteringPlacement 支持缺省旧稿、四种枚举持久化并拒绝非法值与 THOUGHT', () => {
+  const draft = createSampleDraft();
+  assert.equal(draft.panels[0].letteringPlacement, undefined);
+  assert.equal(panelLetteringPlacement(draft.panels[0]), 'BELOW');
+  assert.equal('letteringPlacement' in draft.panels[0], false);
+
+  letteringPlacements.forEach((option, index) => {
+    draft.panels[index + 1].letteringPlacement = option.id;
+  });
+  draft.panels[1].dialogues = [
+    { id: crypto.randomUUID(), speakerId: null, kind: 'NARRATION', text: '雨'.repeat(500) },
+    { id: crypto.randomUUID(), speakerId: null, kind: 'SFX', text: 'ContinuousEnglishStringWithoutSpaces1234567890' },
+  ];
+  const storage = memory();
+  const saved = saveDraft(storage, draft, null);
+  assert.equal(saved.status, 'saved');
+  const reopened = loadDraft(storage).draft;
+  assert.equal(reopened.panels[0].letteringPlacement, undefined);
+  assert.equal('letteringPlacement' in reopened.panels[0], false);
+  letteringPlacements.forEach((option, index) => {
+    assert.equal(reopened.panels[index + 1].letteringPlacement, option.id);
+  });
+  assert.equal(reopened.panels[1].dialogues[0].text.length, 500);
+
+  for (const bad of ['', null, 'CENTER', 'below', 123]) {
+    const broken = createSampleDraft();
+    broken.panels[0].letteringPlacement = bad;
+    assert.equal(isDraft(broken), false);
+    assert.equal(saveDraft(memory(), broken, null).status, 'invalid');
+  }
+
+  const thoughtDraft = createSampleDraft();
+  thoughtDraft.panels[0].dialogues[0].kind = 'THOUGHT';
+  assert.equal(isDraft(thoughtDraft), false);
 });

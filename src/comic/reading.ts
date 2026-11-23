@@ -31,7 +31,10 @@ export function composeReadingPages(panels: Panel[]): ReadingPage[] {
     group = [];
   }
   for (const panel of panels) {
-    const long = panel.dialogues.reduce((count, line) => count + line.text.length, 0) > 100;
+    const visible = panel.dialogues.filter(line => line.text.trim());
+    const chars = visible.reduce((count, line) => count + line.text.trim().length, 0);
+    const breaks = visible.reduce((count, line) => count + (line.text.match(/\n/g)?.length ?? 0), 0);
+    const long = chars > 100 || visible.length >= 4 || breaks >= 4;
     if (long || group.length === 3) flush();
     group.push(panel);
     if (long) flush();
