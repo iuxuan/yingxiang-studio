@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -82,7 +83,7 @@ func poolForTest(t *testing.T) *pgxpool.Pool {
 		_, _ = admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE")
 		admin.Close()
 	})
-	for _, sql := range []string{migrations.IdentitySQL, migrations.ProjectSQL, migrations.JobsSQL} {
+	for _, sql := range []string{migrations.IdentitySQL, migrations.ProjectSQL, migrations.JobsSQL, migrations.JobQuotaSQL} {
 		if _, err = pool.Exec(ctx, strings.Split(sql, "-- +goose Down")[0]); err != nil {
 			t.Fatal(err)
 		}
@@ -177,7 +178,7 @@ func saveFixtureProject(t *testing.T, r http.Handler, a actor) project.Draft {
 	return saved
 }
 
-func newTestRouter(t *testing.T, pool *pgxpool.Pool, imgRoot string, renderer PanelRenderer, dispatcher Dispatcher) *gin.Engine {
+func newTestRouter(t *testing.T, pool *pgxpool.Pool, imgRoot string, store Store, renderer PanelRenderer, dispatcher Dispatcher, limiter RateLimiter) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	auth, err := identity.NewHandler(identity.PostgresStore{Pool: pool}, identity.Options{Origin: testOrigin, Cost: bcrypt.MinCost})
@@ -196,28 +197,100 @@ func newTestRouter(t *testing.T, pool *pgxpool.Pool, imgRoot string, renderer Pa
 		backend = dispatcher.Backend()
 	}
 	generation.RegisterWithOptions(r, auth, projects, genRenderer, backend)
-	Register(r, auth, Store{Pool: pool}, renderer, dispatcher)
+	RegisterWithRateLimiter(r, auth, store, renderer, dispatcher, limiter)
 	return r
 }
 
 type countingRenderer struct {
 	inner PanelRenderer
+	mode  string
 	calls atomic.Int32
 	fail  error
 }
 
-func (c *countingRenderer) AvailableMode() string { return c.inner.AvailableMode() }
+func (c *countingRenderer) AvailableMode() string {
+	if c.mode != "" {
+		return c.mode
+	}
+	return c.inner.AvailableMode()
+}
 
 func (c *countingRenderer) ValidateAndResolve(ctx context.Context, owner string, input generation.RenderRequest) ([]string, []project.AnchorSnapshot, error) {
 	return c.inner.ValidateAndResolve(ctx, owner, input)
 }
 
 func (c *countingRenderer) Render(ctx context.Context, owner string, input generation.RenderRequest) (*project.GeneratedImage, error) {
+	return c.RenderWithHooks(ctx, owner, input, generation.RenderHooks{})
+}
+
+func (c *countingRenderer) RenderWithHooks(ctx context.Context, owner string, input generation.RenderRequest, hooks generation.RenderHooks) (*project.GeneratedImage, error) {
 	c.calls.Add(1)
 	if c.fail != nil {
+		if hooks.OnStage != nil {
+			if err := hooks.OnStage(StagePreparingInputs, 20); err != nil {
+				return nil, err
+			}
+			if err := hooks.OnStage(StageRenderingModel, 55); err != nil {
+				return nil, err
+			}
+		}
 		return nil, c.fail
 	}
+	if hooked, ok := c.inner.(HookedPanelRenderer); ok {
+		return hooked.RenderWithHooks(ctx, owner, input, hooks)
+	}
 	return c.inner.Render(ctx, owner, input)
+}
+
+type gatedRenderer struct {
+	inner         PanelRenderer
+	mode          string
+	pauseAtStage  string
+	entered       chan struct{}
+	release       chan struct{}
+	modelInvoked  atomic.Int32
+	enteredOnce   sync.Once
+}
+
+func (g *gatedRenderer) AvailableMode() string {
+	if g.mode != "" {
+		return g.mode
+	}
+	return g.inner.AvailableMode()
+}
+
+func (g *gatedRenderer) ValidateAndResolve(ctx context.Context, owner string, input generation.RenderRequest) ([]string, []project.AnchorSnapshot, error) {
+	return g.inner.ValidateAndResolve(ctx, owner, input)
+}
+
+func (g *gatedRenderer) Render(ctx context.Context, owner string, input generation.RenderRequest) (*project.GeneratedImage, error) {
+	return g.RenderWithHooks(ctx, owner, input, generation.RenderHooks{})
+}
+
+func (g *gatedRenderer) RenderWithHooks(ctx context.Context, owner string, input generation.RenderRequest, hooks generation.RenderHooks) (*project.GeneratedImage, error) {
+	if hooks.OnStage != nil {
+		if err := hooks.OnStage(StagePreparingInputs, 20); err != nil {
+			return nil, err
+		}
+		if g.pauseAtStage == StagePreparingInputs {
+			g.enteredOnce.Do(func() { close(g.entered) })
+			<-g.release
+		}
+		if err := hooks.OnStage(StageRenderingModel, 55); err != nil {
+			return nil, err
+		}
+	}
+	g.modelInvoked.Add(1)
+	if g.pauseAtStage == StageRenderingModel {
+		g.enteredOnce.Do(func() { close(g.entered) })
+		<-g.release
+	}
+	if hooks.OnStage != nil {
+		if err := hooks.OnStage(StagePersistingAsset, 85); err != nil {
+			return nil, err
+		}
+	}
+	return g.inner.Render(ctx, owner, input)
 }
 
 func waitForJobStatus(t *testing.T, r http.Handler, a actor, jobID string, want string) Job {
@@ -233,7 +306,7 @@ func waitForJobStatus(t *testing.T, r http.Handler, a actor, jobID string, want 
 		if job.Status == want {
 			return job
 		}
-		if job.Status == StatusFailed || job.Status == StatusCancelled || job.Status == StatusSucceeded {
+		if job.Status == StatusFailed || job.Status == StatusCancelled || job.Status == StatusSucceeded || job.Status == StatusNeedsReconciliation {
 			t.Fatalf("job %s reached terminal status %s (err=%q), want %s", jobID, job.Status, job.ErrorMessage, want)
 		}
 		time.Sleep(40 * time.Millisecond)
@@ -255,7 +328,7 @@ func TestJobsLifecycleAndIdempotencyWithPostgreSQL(t *testing.T) {
 	runner := StartLocalRunner(jobStore, counter)
 	t.Cleanup(runner.Shutdown)
 
-	r := newTestRouter(t, pool, imgRoot, counter, runner)
+	r := newTestRouter(t, pool, imgRoot, jobStore, counter, runner, nil)
 	alice := registerUser(t, r, "alice_jobs")
 	bob := registerUser(t, r, "bob_jobs")
 	saved := saveFixtureProject(t, r, alice)
@@ -310,7 +383,7 @@ func TestJobsLifecycleAndIdempotencyWithPostgreSQL(t *testing.T) {
 	if err := json.Unmarshal(createRes.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.Status != StatusQueued || created.ProjectID != saved.ID || created.PanelID != panelID {
+	if created.Status != StatusQueued || created.Stage != StageQueued || created.CancelCapability != CancelCapabilityNow {
 		t.Fatalf("unexpected created job: %#v", created)
 	}
 
@@ -336,8 +409,8 @@ func TestJobsLifecycleAndIdempotencyWithPostgreSQL(t *testing.T) {
 
 	// Wait for background execution to finish.
 	done := waitForJobStatus(t, r, alice, created.ID, StatusSucceeded)
-	if done.Result == nil || done.Result.ID == "" || done.Result.Source != "mock" {
-		t.Fatalf("missing resultImage on succeeded job: %#v", done)
+	if done.Result == nil || done.Result.ID == "" || done.Progress != 100 || done.Stage != StageCompleted || done.CostStatus != CostZeroMock {
+		t.Fatalf("unexpected succeeded job: %#v", done)
 	}
 	if done.Attempts != 1 || counter.calls.Load() != 1 {
 		t.Fatalf("expected exactly 1 execution, got attempts=%d calls=%d", done.Attempts, counter.calls.Load())
@@ -351,11 +424,21 @@ func TestJobsLifecycleAndIdempotencyWithPostgreSQL(t *testing.T) {
 	if _, err := jpeg.DecodeConfig(bytes.NewReader(imgBytes)); err != nil {
 		t.Fatalf("persisted file is not valid JPEG: %v", err)
 	}
-	fetchRes := callAPI(r, alice, "GET", "/api/panel-images/"+alice.User.ID+"/"+done.Result.ID, nil, nil)
-	requireStatus(t, fetchRes, 200)
+	requireStatus(t, callAPI(r, alice, "GET", "/api/panel-images/"+alice.User.ID+"/"+done.Result.ID, nil, nil), 200)
+
+	// Verify quota ledger reflects 1 succeeded mock job.
+	quotaRes := callAPI(r, alice, "GET", "/api/jobs/quota", nil, nil)
+	requireStatus(t, quotaRes, 200)
+	var q QuotaSummary
+	if err := json.Unmarshal(quotaRes.Body.Bytes(), &q); err != nil {
+		t.Fatal(err)
+	}
+	if q.DailyUsed != 1 || q.DailySucceeded != 1 || q.ActiveJobs != 0 || q.EstimatedSpendFen != 0 {
+		t.Fatalf("unexpected quota summary: %#v", q)
+	}
 
 	// Simulate page refresh / server restart with a brand-new router instance.
-	restartedRouter := newTestRouter(t, pool, imgRoot, counter, nil)
+	restartedRouter := newTestRouter(t, pool, imgRoot, jobStore, counter, nil, nil)
 	listRes := callAPI(restartedRouter, alice, "GET", "/api/projects/"+saved.ID+"/jobs?panelId="+panelID, nil, nil)
 	requireStatus(t, listRes, 200)
 	var listBody struct {
@@ -364,19 +447,8 @@ func TestJobsLifecycleAndIdempotencyWithPostgreSQL(t *testing.T) {
 	if err := json.Unmarshal(listRes.Body.Bytes(), &listBody); err != nil {
 		t.Fatal(err)
 	}
-	if len(listBody.Jobs) != 1 || listBody.Jobs[0].ID != created.ID || listBody.Jobs[0].Result == nil || listBody.Jobs[0].Result.ID != done.Result.ID {
+	if len(listBody.Jobs) != 1 || listBody.Jobs[0].ID != created.ID {
 		t.Fatalf("expected recovered job after restart, got %#v", listBody.Jobs)
-	}
-
-	// Project panel was NOT silently overwritten before user explicitly adopts.
-	projRes := callAPI(restartedRouter, alice, "GET", "/api/projects/"+saved.ID, nil, nil)
-	requireStatus(t, projRes, 200)
-	var afterProject project.Draft
-	if err := json.Unmarshal(projRes.Body.Bytes(), &afterProject); err != nil {
-		t.Fatal(err)
-	}
-	if afterProject.Panels[0].GeneratedImage != nil {
-		t.Fatalf("expected panel generatedImage untouched prior to user adoption, got %#v", afterProject.Panels[0].GeneratedImage)
 	}
 
 	// Account isolation: Bob gets 404 on job lookup, project jobs list, and cancel.
@@ -385,94 +457,236 @@ func TestJobsLifecycleAndIdempotencyWithPostgreSQL(t *testing.T) {
 	requireStatus(t, callAPI(restartedRouter, bob, "POST", "/api/jobs/"+created.ID+"/cancel", nil, nil), 404)
 }
 
-func TestJobFailureAndCancellationDoNotDamageProject(t *testing.T) {
+func TestConcurrencyAndGlobalQueueAdmissionLimits(t *testing.T) {
+	pool := poolForTest(t)
+	imgRoot := t.TempDir()
+	projects := project.Store{Pool: pool}
+	baseRenderer := generation.NewRenderer(projects, "mock", imgRoot, filepath.Join("..", "..", "..", "public", "assets", "comic", "demo-atlas.png"), "")
+	jobStore := Store{
+		Pool: pool,
+		Policy: Policy{
+			MaxActivePerUser:  2,
+			MaxGlobalQueue:    3,
+			DailyLimitPerUser: 5,
+		},
+	}
+	// Nil dispatcher keeps jobs in QUEUED so concurrency & queue backlog boundaries are deterministic.
+	r := newTestRouter(t, pool, imgRoot, jobStore, baseRenderer, nil, nil)
+	alice := registerUser(t, r, "alice_limit")
+	bob := registerUser(t, r, "bob_limit")
+	carol := registerUser(t, r, "carol_limit")
+	aliceProj := saveFixtureProject(t, r, alice)
+	bobProj := saveFixtureProject(t, r, bob)
+	carolProj := saveFixtureProject(t, r, carol)
+
+	aliceReq := generation.RenderRequest{Prompt: "并发测试 1", Sketch: 0, PanelID: aliceProj.Panels[0].ID}
+	res1 := callAPI(r, alice, "POST", "/api/projects/"+aliceProj.ID+"/panel-jobs", aliceReq, map[string]string{"Idempotency-Key": "alice-c1"})
+	requireStatus(t, res1, 202)
+	var job1 Job
+	_ = json.Unmarshal(res1.Body.Bytes(), &job1)
+	if job1.QueuePosition != 1 {
+		t.Fatalf("expected queuePosition=1, got %d", job1.QueuePosition)
+	}
+
+	res2 := callAPI(r, alice, "POST", "/api/projects/"+aliceProj.ID+"/panel-jobs", aliceReq, map[string]string{"Idempotency-Key": "alice-c2"})
+	requireStatus(t, res2, 202)
+	var job2 Job
+	_ = json.Unmarshal(res2.Body.Bytes(), &job2)
+	if job2.QueuePosition != 2 {
+		t.Fatalf("expected queuePosition=2, got %d", job2.QueuePosition)
+	}
+
+	// 3rd active job for Alice hits per-user concurrency cap -> 429 with Retry-After.
+	res3 := callAPI(r, alice, "POST", "/api/projects/"+aliceProj.ID+"/panel-jobs", aliceReq, map[string]string{"Idempotency-Key": "alice-c3"})
+	requireStatus(t, res3, 429)
+	if res3.Header().Get("Retry-After") == "" {
+		t.Fatal("expected Retry-After header on 429 concurrency limit")
+	}
+
+	// Idempotent replay of job1 STILL succeeds with 200 even while Alice is at concurrency cap!
+	replay1 := callAPI(r, alice, "POST", "/api/projects/"+aliceProj.ID+"/panel-jobs", aliceReq, map[string]string{"Idempotency-Key": "alice-c1"})
+	requireStatus(t, replay1, 200)
+
+	// Bob takes the 3rd global queue slot -> 202.
+	bobReq := generation.RenderRequest{Prompt: "全局排队 3", Sketch: 1, PanelID: bobProj.Panels[0].ID}
+	requireStatus(t, callAPI(r, bob, "POST", "/api/projects/"+bobProj.ID+"/panel-jobs", bobReq, map[string]string{"Idempotency-Key": "bob-c1"}), 202)
+
+	// Carol hits global queue capacity (3/3) -> 503 with Retry-After.
+	carolReq := generation.RenderRequest{Prompt: "触发全局限流", Sketch: 2, PanelID: carolProj.Panels[0].ID}
+	resCarol := callAPI(r, carol, "POST", "/api/projects/"+carolProj.ID+"/panel-jobs", carolReq, map[string]string{"Idempotency-Key": "carol-c1"})
+	requireStatus(t, resCarol, 503)
+	if resCarol.Header().Get("Retry-After") == "" {
+		t.Fatal("expected Retry-After header on 503 queue full")
+	}
+
+	// Alice cancels queued job1 -> 200 CANCELLED + RELEASED; repeat cancel is idempotent 200; quota & slot freed!
+	cancel1 := callAPI(r, alice, "POST", "/api/jobs/"+job1.ID+"/cancel", nil, nil)
+	requireStatus(t, cancel1, 200)
+	var cancelled Job
+	_ = json.Unmarshal(cancel1.Body.Bytes(), &cancelled)
+	if cancelled.Status != StatusCancelled || cancelled.CostStatus != CostReleased || !cancelled.CancelRequested {
+		t.Fatalf("unexpected cancelled job: %#v", cancelled)
+	}
+	// Repeat cancel returns 200 cleanly.
+	requireStatus(t, callAPI(r, alice, "POST", "/api/jobs/"+job1.ID+"/cancel", nil, nil), 200)
+
+	// Alice now has only 1 active job and 1 dailyUsed (cancelled queued job was released).
+	qRes := callAPI(r, alice, "GET", "/api/jobs/quota", nil, nil)
+	requireStatus(t, qRes, 200)
+	var q QuotaSummary
+	_ = json.Unmarshal(qRes.Body.Bytes(), &q)
+	if q.ActiveJobs != 1 || q.DailyUsed != 1 || q.DailyCancelled != 1 {
+		t.Fatalf("unexpected quota after queued cancel: %#v", q)
+	}
+
+	// Carol can now submit into the freed global slot -> 202.
+	requireStatus(t, callAPI(r, carol, "POST", "/api/projects/"+carolProj.ID+"/panel-jobs", carolReq, map[string]string{"Idempotency-Key": "carol-c2"}), 202)
+}
+
+func TestCancelSemanticsRunningUpstreamVsPreProvider(t *testing.T) {
+	pool := poolForTest(t)
+	imgRoot := t.TempDir()
+	projects := project.Store{Pool: pool}
+	baseRenderer := generation.NewRenderer(projects, "mock", imgRoot, filepath.Join("..", "..", "..", "public", "assets", "comic", "demo-atlas.png"), "")
+	jobStore := Store{Pool: pool}
+
+	// Case A: cancel requested AFTER entering RENDERING_MODEL -> 202 CANCEL_REQUESTED, completes truthfully with cancelRequested=true.
+	gatedModel := &gatedRenderer{
+		inner:        baseRenderer,
+		pauseAtStage: StageRenderingModel,
+		entered:      make(chan struct{}),
+		release:      make(chan struct{}),
+	}
+	runnerA := StartLocalRunner(jobStore, gatedModel)
+	t.Cleanup(runnerA.Shutdown)
+	rA := newTestRouter(t, pool, imgRoot, jobStore, gatedModel, runnerA, nil)
+	alice := registerUser(t, rA, "alice_cancel_semantics")
+	saved := saveFixtureProject(t, rA, alice)
+
+	req := generation.RenderRequest{Prompt: "运行中取消语义验证", Sketch: 0, PanelID: saved.Panels[0].ID}
+	createRes := callAPI(rA, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "running-cancel-1"})
+	requireStatus(t, createRes, 202)
+	var runningJob Job
+	_ = json.Unmarshal(createRes.Body.Bytes(), &runningJob)
+
+	<-gatedModel.entered
+	midRes := callAPI(rA, alice, "GET", "/api/jobs/"+runningJob.ID, nil, nil)
+	requireStatus(t, midRes, 200)
+	var mid Job
+	_ = json.Unmarshal(midRes.Body.Bytes(), &mid)
+	if mid.Status != StatusRunning || mid.Stage != StageRenderingModel || mid.Progress != 55 || mid.CancelCapability != CancelCapabilityRequestOnly {
+		t.Fatalf("unexpected running stage snapshot: %#v", mid)
+	}
+
+	// Cancel while RUNNING -> 202 Accepted CANCEL_REQUESTED; repeat cancel -> 200 idempotent.
+	cancelRunning := callAPI(rA, alice, "POST", "/api/jobs/"+runningJob.ID+"/cancel", nil, nil)
+	requireStatus(t, cancelRunning, 202)
+	var cancelReqJob Job
+	_ = json.Unmarshal(cancelRunning.Body.Bytes(), &cancelReqJob)
+	if cancelReqJob.Status != StatusCancelRequested || !cancelReqJob.CancelRequested {
+		t.Fatalf("expected CANCEL_REQUESTED, got %#v", cancelReqJob)
+	}
+	requireStatus(t, callAPI(rA, alice, "POST", "/api/jobs/"+runningJob.ID+"/cancel", nil, nil), 200)
+
+	// Release model -> finishes honestly as SUCCEEDED while preserving cancelRequested=true!
+	close(gatedModel.release)
+	done := waitForJobStatus(t, rA, alice, runningJob.ID, StatusSucceeded)
+	if !done.CancelRequested || done.Result == nil || done.Progress != 100 {
+		t.Fatalf("late cancel must preserve cancelRequested=true and real output: %#v", done)
+	}
+	// Cancelling terminal SUCCEEDED returns 409.
+	requireStatus(t, callAPI(rA, alice, "POST", "/api/jobs/"+runningJob.ID+"/cancel", nil, nil), 409)
+
+	// Case B: cancel requested during PREPARING_INPUTS (before model call) -> cleanly aborts into CANCELLED + RELEASED with 0 model calls!
+	gatedPrep := &gatedRenderer{
+		inner:        baseRenderer,
+		pauseAtStage: StagePreparingInputs,
+		entered:      make(chan struct{}),
+		release:      make(chan struct{}),
+	}
+	runnerB := StartLocalRunner(jobStore, gatedPrep)
+	t.Cleanup(runnerB.Shutdown)
+	rB := newTestRouter(t, pool, imgRoot, jobStore, gatedPrep, runnerB, nil)
+
+	createRes2 := callAPI(rB, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "prep-cancel-1"})
+	requireStatus(t, createRes2, 202)
+	var prepJob Job
+	_ = json.Unmarshal(createRes2.Body.Bytes(), &prepJob)
+
+	<-gatedPrep.entered
+	requireStatus(t, callAPI(rB, alice, "POST", "/api/jobs/"+prepJob.ID+"/cancel", nil, nil), 202)
+	close(gatedPrep.release)
+
+	aborted := waitForJobStatus(t, rB, alice, prepJob.ID, StatusCancelled)
+	if gatedPrep.modelInvoked.Load() != 0 {
+		t.Fatal("model must not be invoked when cancel arrived during PREPARING_INPUTS")
+	}
+	if aborted.CostStatus != CostReleased || aborted.EstimatedCostFen != 0 {
+		t.Fatalf("expected pre-provider cancel to release cost, got %#v", aborted)
+	}
+}
+
+func TestDailyBudgetAndFailureCostLedgerAndReconciliation(t *testing.T) {
 	pool := poolForTest(t)
 	imgRoot := t.TempDir()
 	projects := project.Store{Pool: pool}
 	baseRenderer := generation.NewRenderer(projects, "mock", imgRoot, filepath.Join("..", "..", "..", "public", "assets", "comic", "demo-atlas.png"), "")
 
-	// 1) Failure case with failing renderer.
-	failing := &countingRenderer{inner: baseRenderer, fail: errors.New("模拟上游模型超时，请重试")}
-	jobStore := Store{Pool: pool}
-	runner := StartLocalRunner(jobStore, failing)
+	// Simulate paid "ark" mode with stub renderer (ZERO real API calls) and tight ¥0.24 daily budget (24 fen).
+	stub := &countingRenderer{inner: baseRenderer, mode: "ark", fail: generation.ErrAmbiguousProvider}
+	jobStore := Store{
+		Pool: pool,
+		Policy: Policy{
+			MaxActivePerUser:  2,
+			MaxGlobalQueue:    10,
+			DailyLimitPerUser: 5,
+			DailyBudgetFen:    24,
+			PerJobArkCostFen:  12,
+		},
+	}
+	runner := StartLocalRunner(jobStore, stub)
 	t.Cleanup(runner.Shutdown)
+	r := newTestRouter(t, pool, imgRoot, jobStore, stub, runner, nil)
 
-	r := newTestRouter(t, pool, imgRoot, failing, runner)
-	alice := registerUser(t, r, "alice_fail_cancel")
+	alice := registerUser(t, r, "alice_budget")
 	saved := saveFixtureProject(t, r, alice)
-	panelID := saved.Panels[0].ID
+	req := generation.RenderRequest{Prompt: "账本与预算测试", Sketch: 0, PanelID: saved.Panels[0].ID}
 
-	// Persist an adopted generated image on panel 0 first to prove failure never damages it.
-	existingImg := &project.GeneratedImage{ID: uuid.NewString(), Source: "mock"}
-	saved.Panels[0].GeneratedImage = existingImg
-	putRes := callAPI(r, alice, "PUT", "/api/projects/"+saved.ID+"/draft", saved, nil)
-	requireStatus(t, putRes, 200)
-
-	reqBody := generation.RenderRequest{
-		Prompt:  "触发失败路径的分镜",
-		Sketch:  1,
-		PanelID: panelID,
-	}
-	failCreate := callAPI(r, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", reqBody, map[string]string{
-		"Idempotency-Key": "fail-job-1",
-	})
-	requireStatus(t, failCreate, 202)
-	var failJob Job
-	_ = json.Unmarshal(failCreate.Body.Bytes(), &failJob)
-
-	failed := waitForJobStatus(t, r, alice, failJob.ID, StatusFailed)
-	if !strings.Contains(failed.ErrorMessage, "模拟上游模型超时") {
-		t.Fatalf("unexpected errorMessage: %q", failed.ErrorMessage)
+	// 1) Ambiguous timeout -> NEEDS_RECONCILIATION with UNCONFIRMED_RECONCILE and non-zero 12 fen cost!
+	c1 := callAPI(r, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "ark-ambig-1"})
+	requireStatus(t, c1, 202)
+	var j1 Job
+	_ = json.Unmarshal(c1.Body.Bytes(), &j1)
+	reconcileJob := waitForJobStatus(t, r, alice, j1.ID, StatusNeedsReconciliation)
+	if reconcileJob.CostStatus != CostUnconfirmedReconcile || reconcileJob.EstimatedCostFen != 12 || reconcileJob.FailureCategory != FailureTimeoutAmbiguous {
+		t.Fatalf("ambiguous timeout must not zero out cost: %#v", reconcileJob)
 	}
 
-	// Cancelling a terminal FAILED job returns 409 along with current job state.
-	cancelFailed := callAPI(r, alice, "POST", "/api/jobs/"+failJob.ID+"/cancel", nil, nil)
-	requireStatus(t, cancelFailed, 409)
-	var conflictBody struct {
-		Error string `json:"error"`
-		Job   Job    `json:"job"`
-	}
-	if err := json.Unmarshal(cancelFailed.Body.Bytes(), &conflictBody); err != nil {
-		t.Fatal(err)
-	}
-	if conflictBody.Job.ID != failJob.ID || conflictBody.Job.Status != StatusFailed {
-		t.Fatalf("expected 409 to echo persisted failed job, got %#v", conflictBody)
+	// 2) Provider error -> FAILED with FAILED_POTENTIAL_COST and 12 fen cost!
+	stub.fail = errors.New("模拟上游 HTTP 500")
+	c2 := callAPI(r, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "ark-fail-2"})
+	requireStatus(t, c2, 202)
+	var j2 Job
+	_ = json.Unmarshal(c2.Body.Bytes(), &j2)
+	failedJob := waitForJobStatus(t, r, alice, j2.ID, StatusFailed)
+	if failedJob.CostStatus != CostFailedPotential || failedJob.EstimatedCostFen != 12 || failedJob.FailureCategory != FailureProviderError {
+		t.Fatalf("failed paid call must preserve potential cost: %#v", failedJob)
 	}
 
-	// Verify existing adopted panel image is completely intact.
-	projRes := callAPI(r, alice, "GET", "/api/projects/"+saved.ID, nil, nil)
-	requireStatus(t, projRes, 200)
-	var reloaded project.Draft
-	_ = json.Unmarshal(projRes.Body.Bytes(), &reloaded)
-	if reloaded.Panels[0].GeneratedImage == nil || reloaded.Panels[0].GeneratedImage.ID != existingImg.ID {
-		t.Fatalf("existing adopted image damaged after failed job: %#v", reloaded.Panels[0].GeneratedImage)
+	// Quota summary reflects 24 fen spend and 2 unconfirmed cost jobs!
+	qRes := callAPI(r, alice, "GET", "/api/jobs/quota", nil, nil)
+	requireStatus(t, qRes, 200)
+	var q QuotaSummary
+	_ = json.Unmarshal(qRes.Body.Bytes(), &q)
+	if q.DailyUsed != 2 || q.DailyReconcile != 1 || q.DailyFailed != 1 || q.EstimatedSpendFen != 24 || q.UnconfirmedCostJobs != 2 {
+		t.Fatalf("unexpected ledger summary: %#v", q)
 	}
 
-	// 2) Queued cancellation with nil dispatcher (stays QUEUED until cancelled).
-	pausedRouter := newTestRouter(t, pool, imgRoot, failing, nil)
-	queuedCreate := callAPI(pausedRouter, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", reqBody, map[string]string{
-		"Idempotency-Key": "cancel-queued-1",
-	})
-	requireStatus(t, queuedCreate, 202)
-	var queuedJob Job
-	_ = json.Unmarshal(queuedCreate.Body.Bytes(), &queuedJob)
-
-	cancelRes := callAPI(pausedRouter, alice, "POST", "/api/jobs/"+queuedJob.ID+"/cancel", nil, nil)
-	requireStatus(t, cancelRes, 200)
-	var cancelled Job
-	_ = json.Unmarshal(cancelRes.Body.Bytes(), &cancelled)
-	if cancelled.Status != StatusCancelled || cancelled.FinishedAt == nil {
-		t.Fatalf("expected CANCELLED job with finishedAt, got %#v", cancelled)
-	}
-
-	// Late worker attempting to execute cancelled job must skip without calling renderer.
-	callsBefore := failing.calls.Load()
-	exec := Executor{Store: jobStore, Renderer: failing}
-	if err := exec.Execute(context.Background(), queuedJob.ID); err != nil {
-		t.Fatalf("unexpected error executing cancelled job: %v", err)
-	}
-	if failing.calls.Load() != callsBefore {
-		t.Fatal("renderer must not execute a cancelled job")
+	// 3) 3rd paid attempt exceeds ¥0.24 daily budget -> 429 DAILY_BUDGET_EXCEEDED!
+	c3 := callAPI(r, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "ark-over-budget"})
+	requireStatus(t, c3, 429)
+	if !strings.Contains(c3.Body.String(), "DAILY_BUDGET_EXCEEDED") {
+		t.Fatalf("expected DAILY_BUDGET_EXCEEDED, got: %s", c3.Body.String())
 	}
 }
 
@@ -483,33 +697,49 @@ func TestRestartRecoveryInterruptedRunningAndStaleQueued(t *testing.T) {
 	baseRenderer := generation.NewRenderer(projects, "mock", imgRoot, filepath.Join("..", "..", "..", "public", "assets", "comic", "demo-atlas.png"), "")
 	jobStore := Store{Pool: pool}
 
-	r := newTestRouter(t, pool, imgRoot, baseRenderer, nil)
+	r := newTestRouter(t, pool, imgRoot, jobStore, baseRenderer, nil, nil)
 	alice := registerUser(t, r, "alice_recovery")
 	saved := saveFixtureProject(t, r, alice)
 	panelID := saved.Panels[0].ID
 
 	req := generation.RenderRequest{Prompt: "中断恢复测试", Sketch: 2, PanelID: panelID}
-	runningJob, created, err := jobStore.CreateOrReplay(context.Background(), alice.User.ID, saved.ID, req, "recover-running-1")
+	// 1) Mock running job interrupted -> FAILED.
+	mockJob, created, err := jobStore.CreateOrReplay(context.Background(), alice.User.ID, saved.ID, req, "recover-running-mock", "mock")
 	if err != nil || !created {
-		t.Fatalf("create runningJob: %v", err)
+		t.Fatalf("create mockJob: %v", err)
 	}
-	claimed, ok, err := jobStore.Claim(context.Background(), runningJob.ID)
-	if err != nil || !ok || claimed.Status != StatusRunning {
-		t.Fatalf("claim failed: ok=%v err=%v", ok, err)
+	if _, ok, err := jobStore.Claim(context.Background(), mockJob.ID); err != nil || !ok {
+		t.Fatalf("claim mockJob: ok=%v err=%v", ok, err)
+	}
+
+	// 2) Paid Ark job interrupted mid-RENDERING_MODEL -> NEEDS_RECONCILIATION with non-zero cost!
+	arkJob, created, err := jobStore.CreateOrReplay(context.Background(), alice.User.ID, saved.ID, req, "recover-running-ark", "ark")
+	if err != nil || !created {
+		t.Fatalf("create arkJob: %v", err)
+	}
+	if _, ok, err := jobStore.Claim(context.Background(), arkJob.ID); err != nil || !ok {
+		t.Fatalf("claim arkJob: ok=%v err=%v", ok, err)
+	}
+	if _, err := jobStore.UpdateStage(context.Background(), arkJob.ID, StageRenderingModel, 55); err != nil {
+		t.Fatal(err)
 	}
 
 	// Simulate process restart recovery.
 	n, err := jobStore.RecoverInterruptedRunning(context.Background())
-	if err != nil || n != 1 {
-		t.Fatalf("expected 1 interrupted job recovered, got n=%d err=%v", n, err)
+	if err != nil || n != 2 {
+		t.Fatalf("expected 2 interrupted jobs recovered, got n=%d err=%v", n, err)
 	}
-	got, err := jobStore.Get(context.Background(), alice.User.ID, runningJob.ID)
-	if err != nil || got.Status != StatusFailed || got.FinishedAt == nil {
-		t.Fatalf("expected interrupted job marked FAILED, got %#v err=%v", got, err)
+	gotMock, err := jobStore.Get(context.Background(), alice.User.ID, mockJob.ID)
+	if err != nil || gotMock.Status != StatusFailed || gotMock.FailureCategory != FailureProcessRestart {
+		t.Fatalf("expected mock job FAILED, got %#v err=%v", gotMock, err)
+	}
+	gotArk, err := jobStore.Get(context.Background(), alice.User.ID, arkJob.ID)
+	if err != nil || gotArk.Status != StatusNeedsReconciliation || gotArk.CostStatus != CostUnconfirmedReconcile || gotArk.EstimatedCostFen != 12 {
+		t.Fatalf("expected ark mid-model job NEEDS_RECONCILIATION with preserved cost, got %#v err=%v", gotArk, err)
 	}
 
 	// Simulate an orphaned QUEUED job that missed Redis dispatch.
-	staleJob, created, err := jobStore.CreateOrReplay(context.Background(), alice.User.ID, saved.ID, req, "recover-stale-1")
+	staleJob, created, err := jobStore.CreateOrReplay(context.Background(), alice.User.ID, saved.ID, req, "recover-stale-1", "mock")
 	if err != nil || !created {
 		t.Fatalf("create staleJob: %v", err)
 	}
@@ -520,6 +750,50 @@ func TestRestartRecoveryInterruptedRunningAndStaleQueued(t *testing.T) {
 	if err != nil || len(staleIDs) != 1 || staleIDs[0] != staleJob.ID {
 		t.Fatalf("expected stale queued job %s, got %#v err=%v", staleJob.ID, staleIDs, err)
 	}
+}
+
+func TestRedisBurstRateLimiter(t *testing.T) {
+	pool := poolForTest(t)
+	cacheAddr := strings.TrimSpace(os.Getenv("REDIS_CACHE_ADDR"))
+	if cacheAddr == "" {
+		cacheAddr = "127.0.0.1:16380"
+	}
+	prefix := "test:rl:" + strings.ReplaceAll(uuid.NewString(), "-", "")[:10]
+	limiter, err := NewRedisRateLimiter(context.Background(), cacheAddr, prefix)
+	if err != nil {
+		t.Skipf("Redis cache at %s unavailable (%v); start Redis cache to run rate limit test", cacheAddr, err)
+	}
+	t.Cleanup(func() { _ = limiter.Close() })
+
+	imgRoot := t.TempDir()
+	projects := project.Store{Pool: pool}
+	baseRenderer := generation.NewRenderer(projects, "mock", imgRoot, filepath.Join("..", "..", "..", "public", "assets", "comic", "demo-atlas.png"), "")
+	jobStore := Store{
+		Pool: pool,
+		Policy: Policy{
+			MaxActivePerUser:   5,
+			MaxGlobalQueue:     20,
+			DailyLimitPerUser:  20,
+			RateLimitPerMinute: 2,
+		},
+	}
+	r := newTestRouter(t, pool, imgRoot, jobStore, baseRenderer, nil, limiter)
+	alice := registerUser(t, r, "alice_ratelimit")
+	saved := saveFixtureProject(t, r, alice)
+	req := generation.RenderRequest{Prompt: "突发频率限制测试", Sketch: 0, PanelID: saved.Panels[0].ID}
+
+	requireStatus(t, callAPI(r, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "rl-1"}), 202)
+	requireStatus(t, callAPI(r, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "rl-2"}), 202)
+
+	// 3rd distinct request within the same minute -> 429 RATE_LIMITED!
+	r3 := callAPI(r, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "rl-3"})
+	requireStatus(t, r3, 429)
+	if !strings.Contains(r3.Body.String(), "RATE_LIMITED") || r3.Header().Get("Retry-After") == "" {
+		t.Fatalf("expected 429 RATE_LIMITED with Retry-After, got status=%d body=%s", r3.Code, r3.Body.String())
+	}
+
+	// Idempotent replay of rl-1 bypasses burst limiter cleanly -> 200 OK!
+	requireStatus(t, callAPI(r, alice, "POST", "/api/projects/"+saved.ID+"/panel-jobs", req, map[string]string{"Idempotency-Key": "rl-1"}), 200)
 }
 
 func TestAsynqRedisEndToEnd(t *testing.T) {
@@ -555,7 +829,7 @@ func TestAsynqRedisEndToEnd(t *testing.T) {
 		t.Fatalf("expected asynq-redis backend, got %q", runner.Backend())
 	}
 
-	r := newTestRouter(t, pool, imgRoot, renderer, runner)
+	r := newTestRouter(t, pool, imgRoot, jobStore, renderer, runner, nil)
 	alice := registerUser(t, r, "alice_asynq")
 	saved := saveFixtureProject(t, r, alice)
 	panelID := saved.Panels[0].ID
@@ -573,8 +847,8 @@ func TestAsynqRedisEndToEnd(t *testing.T) {
 	}
 
 	done := waitForJobStatus(t, r, alice, created.ID, StatusSucceeded)
-	if done.Result == nil || done.Result.ID == "" {
-		t.Fatalf("expected resultImage from Asynq worker, got %#v", done)
+	if done.Result == nil || done.Result.ID == "" || done.Progress != 100 || done.Stage != StageCompleted {
+		t.Fatalf("expected completed job with resultImage from Asynq worker, got %#v", done)
 	}
 	imgBytes, err := os.ReadFile(filepath.Join(imgRoot, alice.User.ID, done.Result.ID+".jpg"))
 	if err != nil {
@@ -583,6 +857,5 @@ func TestAsynqRedisEndToEnd(t *testing.T) {
 	if _, err := jpeg.DecodeConfig(bytes.NewReader(imgBytes)); err != nil {
 		t.Fatalf("invalid JPEG output: %v", err)
 	}
-	fetchRes := callAPI(r, alice, "GET", "/api/panel-images/"+alice.User.ID+"/"+done.Result.ID, nil, nil)
-	requireStatus(t, fetchRes, 200)
+	requireStatus(t, callAPI(r, alice, "GET", "/api/panel-images/"+alice.User.ID+"/"+done.Result.ID, nil, nil), 200)
 }

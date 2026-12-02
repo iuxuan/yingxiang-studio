@@ -25,6 +25,12 @@ type PanelRenderer interface {
 	Render(ctx context.Context, owner string, input generation.RenderRequest) (*project.GeneratedImage, error)
 }
 
+// HookedPanelRenderer optionally reports real execution stage milestones and honors pre-provider cancel checks.
+type HookedPanelRenderer interface {
+	PanelRenderer
+	RenderWithHooks(ctx context.Context, owner string, input generation.RenderRequest, hooks generation.RenderHooks) (*project.GeneratedImage, error)
+}
+
 type taskPayload struct {
 	JobID string `json:"jobId"`
 }
@@ -37,10 +43,45 @@ type Dispatcher interface {
 	Shutdown()
 }
 
-// Executor claims and runs a single persisted generation job.
+// Executor claims and runs a single persisted generation job with stage progress and honest failure accounting.
 type Executor struct {
 	Store    Store
 	Renderer PanelRenderer
+}
+
+func classifyFailure(providerMode string, err error) (string, string) {
+	isPaid := providerMode == "ark"
+	switch {
+	case errors.Is(err, generation.ErrAmbiguousProvider):
+		return FailureTimeoutAmbiguous, CostUnconfirmedReconcile
+	case errors.Is(err, context.DeadlineExceeded):
+		if isPaid {
+			return FailureTimeoutAmbiguous, CostUnconfirmedReconcile
+		}
+		return FailureTimeoutAmbiguous, CostZeroMock
+	case errors.Is(err, generation.ErrInvalidInput),
+		errors.Is(err, generation.ErrInputsUnsaved),
+		errors.Is(err, generation.ErrDisabled):
+		if isPaid {
+			return FailureValidation, CostReleased
+		}
+		return FailureValidation, CostZeroMock
+	case errors.Is(err, generation.ErrQuotaExhausted):
+		if isPaid {
+			return FailureQuota, CostReleased
+		}
+		return FailureQuota, CostZeroMock
+	case errors.Is(err, generation.ErrStorageFailed):
+		if isPaid {
+			return FailureStorageError, CostFailedPotential
+		}
+		return FailureStorageError, CostZeroMock
+	default:
+		if isPaid {
+			return FailureProviderError, CostFailedPotential
+		}
+		return FailureProviderError, CostZeroMock
+	}
 }
 
 func (e Executor) Execute(ctx context.Context, jobID string) error {
@@ -54,12 +95,46 @@ func (e Executor) Execute(ctx context.Context, jobID string) error {
 
 	renderCtx, cancel := context.WithTimeout(ctx, 130*time.Second)
 	defer cancel()
-	image, renderErr := e.Renderer.Render(renderCtx, job.OwnerID, job.Input)
+
+	hooks := generation.RenderHooks{
+		OnStage: func(stage string, progress int) error {
+			stageCtx, stageCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stageCancel()
+			cancelReq, err := e.Store.UpdateStage(stageCtx, job.ID, stage, progress)
+			if err != nil {
+				log.Printf("jobs: failed to update stage %s for %s: %v", stage, job.ID, err)
+			}
+			// Abort cleanly if cancel was requested BEFORE hitting the upstream model.
+			if cancelReq && (stage == StagePreparingInputs || stage == StageRenderingModel) {
+				return generation.ErrCanceledBeforeProvider
+			}
+			return nil
+		},
+	}
+
+	var (
+		image     *project.GeneratedImage
+		renderErr error
+	)
+	if hooked, ok := e.Renderer.(HookedPanelRenderer); ok {
+		image, renderErr = hooked.RenderWithHooks(renderCtx, job.OwnerID, job.Input, hooks)
+	} else {
+		if err := hooks.OnStage(StageRenderingModel, 55); err != nil {
+			renderErr = err
+		} else {
+			image, renderErr = e.Renderer.Render(renderCtx, job.OwnerID, job.Input)
+		}
+	}
 
 	persistCtx, persistCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer persistCancel()
 	if renderErr != nil {
-		_ = e.Store.Fail(persistCtx, job.ID, renderErr.Error())
+		if errors.Is(renderErr, generation.ErrCanceledBeforeProvider) {
+			_ = e.Store.CancelBeforeProvider(persistCtx, job.ID)
+			return nil
+		}
+		category, costStatus := classifyFailure(job.ProviderMode, renderErr)
+		_ = e.Store.Fail(persistCtx, job.ID, renderErr.Error(), category, costStatus)
 		return nil
 	}
 	if err := e.Store.Complete(persistCtx, job.ID, image); err != nil {
