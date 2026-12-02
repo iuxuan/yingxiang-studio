@@ -2,6 +2,7 @@ package generation
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -26,23 +27,177 @@ import (
 
 const maxImageBytes = 12 << 20
 
-func Register(router *gin.Engine, auth *identity.Handler, projects project.Store, mode, root, atlas, key string) {
-	var mu sync.Mutex
-	liveAttempted := false
-	var demo, campus, campus3D image.Image
-	if mode == "mock" {
-		demo = loadAtlas(atlas)
-		campus = loadAtlas(filepath.Join(filepath.Dir(atlas), "campus-club-atlas.jpg"))
-		campus3D = loadAtlas(filepath.Join(filepath.Dir(atlas), "campus-club-3d-atlas.png"))
-	}
+var (
+	ErrDisabled       = errors.New("单格生成未启用。请在本地 Go 服务配置生成模式。")
+	ErrInvalidInput   = errors.New("请检查当前分镜的内容。")
+	ErrInputsUnsaved  = errors.New("请先保存当前项目、角色版本、参考方向、场景道具和分镜出场设置，再生成图片。")
+	ErrQuotaExhausted = errors.New("本次服务启动的真实调用额度已用完。请先核对方舟用量。")
+	ErrStorageFailed  = errors.New("图片保存失败，请先核对调用用量。")
+)
 
+// RenderRequest is the validated panel generation request shared by sync and queued jobs.
+type RenderRequest struct {
+	Prompt             string                       `json:"prompt"`
+	Sketch             int                          `json:"sketchIndex"`
+	SamplePreset       string                       `json:"samplePreset"`
+	ProjectID          string                       `json:"projectId"`
+	PanelID            string                       `json:"panelId"`
+	References         []project.ReferenceSelection `json:"references,omitempty"`
+	UseSavedReferences bool                         `json:"useSavedReferences,omitempty"`
+	Anchors            []project.AnchorSelection    `json:"anchors,omitempty"`
+	UseSavedAnchors    bool                         `json:"useSavedAnchors,omitempty"`
+}
+
+// Renderer executes mock or Volcengine Ark single-panel rendering and persists images atomically.
+type Renderer struct {
+	projects project.Store
+	mode     string
+	root     string
+	key      string
+	demo     image.Image
+	campus   image.Image
+	campus3D image.Image
+
+	mu            sync.Mutex
+	liveAttempted bool
+}
+
+func NewRenderer(projects project.Store, mode, root, atlas, key string) *Renderer {
+	r := &Renderer{
+		projects: projects,
+		mode:     mode,
+		root:     root,
+		key:      key,
+	}
+	if mode == "mock" {
+		r.demo = loadAtlas(atlas)
+		r.campus = loadAtlas(filepath.Join(filepath.Dir(atlas), "campus-club-atlas.jpg"))
+		r.campus3D = loadAtlas(filepath.Join(filepath.Dir(atlas), "campus-club-3d-atlas.png"))
+	}
+	return r
+}
+
+func (r *Renderer) AvailableMode() string {
+	if r.mode == "mock" && r.demo != nil || r.mode == "ark" && r.key != "" {
+		return r.mode
+	}
+	return "off"
+}
+
+func (r *Renderer) ValidateAndResolve(ctx context.Context, owner string, input RenderRequest) ([]string, []project.AnchorSnapshot, error) {
+	if r.AvailableMode() == "off" {
+		return nil, nil, ErrDisabled
+	}
+	if strings.TrimSpace(input.Prompt) == "" || input.Sketch < project.NoSampleSketch || input.Sketch > 7 {
+		return nil, nil, ErrInvalidInput
+	}
+	var references []string
+	var anchors []project.AnchorSnapshot
+	if input.UseSavedReferences || len(input.References) > 0 || input.UseSavedAnchors || len(input.Anchors) > 0 {
+		var err error
+		references, anchors, err = r.projects.ResolveInputs(ctx, owner, input.ProjectID, input.PanelID, input.References, input.Anchors)
+		if err != nil {
+			return nil, nil, ErrInputsUnsaved
+		}
+	}
+	return references, anchors, nil
+}
+
+func (r *Renderer) Render(ctx context.Context, owner string, input RenderRequest) (*project.GeneratedImage, error) {
+	references, anchors, err := r.ValidateAndResolve(ctx, owner, input)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(r.root, owner)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, ErrStorageFailed
+	}
+	var data []byte
+	if r.mode == "ark" {
+		r.mu.Lock()
+		if r.liveAttempted {
+			r.mu.Unlock()
+			return nil, ErrQuotaExhausted
+		}
+		r.liveAttempted = true
+		r.mu.Unlock()
+		data, err = generate(ctx, r.key, input.Prompt, references)
+	} else {
+		atlas := r.demo
+		if input.SamplePreset == "campus-club" {
+			atlas = r.campus
+		}
+		if input.SamplePreset == "campus-club-3d" {
+			atlas = r.campus3D
+		}
+		data, err = sample(atlas, max(0, input.Sketch))
+	}
+	if err != nil {
+		return nil, err
+	}
+	id := uuid.NewString()
+	if err := writeFileAtomic(filepath.Join(dir, id+".jpg"), data, 0600); err != nil {
+		return nil, ErrStorageFailed
+	}
+	result := &project.GeneratedImage{
+		ID:     id,
+		Source: r.mode,
+	}
+	if len(input.References) > 0 {
+		result.References = append([]project.ReferenceSelection(nil), input.References...)
+	}
+	if len(anchors) > 0 {
+		result.Anchors = anchors
+	}
+	return result, nil
+}
+
+func writeFileAtomic(target string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".panel-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+func Register(router *gin.Engine, auth *identity.Handler, projects project.Store, mode, root, atlas, key string) *Renderer {
+	return RegisterWithOptions(router, auth, projects, NewRenderer(projects, mode, root, atlas, key), "")
+}
+
+func RegisterWithOptions(router *gin.Engine, auth *identity.Handler, projects project.Store, renderer *Renderer, queueBackend string) *Renderer {
 	router.GET("/api/panel-images/:accountID/:id", auth.RequireUser(false), func(c *gin.Context) {
 		id := c.Param("id")
 		if !canonicalID(id) {
 			c.Status(http.StatusNotFound)
 			return
 		}
-		dir := filepath.Join(root, identity.CurrentUser(c).ID)
+		dir := filepath.Join(renderer.root, identity.CurrentUser(c).ID)
 		for _, asset := range []struct{ extension, contentType string }{
 			{".jpg", "image/jpeg"}, {".png", "image/png"},
 		} {
@@ -55,92 +210,46 @@ func Register(router *gin.Engine, auth *identity.Handler, projects project.Store
 		}
 		c.Status(http.StatusNotFound)
 	})
-	router.POST("/api/panel-images/upload", auth.RequireUploadUser(), uploadPanelImage(projects.Get, root))
+	router.POST("/api/panel-images/upload", auth.RequireUploadUser(), uploadPanelImage(projects.Get, renderer.root))
 
 	router.GET("/api/panel-images", auth.RequireUser(false), func(c *gin.Context) {
-		available := "off"
-		if mode == "mock" && demo != nil || mode == "ark" && key != "" {
-			available = mode
+		resp := gin.H{"mode": renderer.AvailableMode()}
+		if queueBackend != "" {
+			resp["asyncJobs"] = true
+			resp["queue"] = queueBackend
 		}
-		c.JSON(200, gin.H{"mode": available})
+		c.JSON(200, resp)
 	})
 	router.POST("/api/panel-images", auth.RequireUser(true), func(c *gin.Context) {
-		if mode != "mock" && (mode != "ark" || key == "") {
-			c.JSON(503, gin.H{"error": "单格生成未启用。请在本地 Go 服务配置生成模式。"})
+		if renderer.AvailableMode() == "off" {
+			c.JSON(503, gin.H{"error": ErrDisabled.Error()})
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10)
-		var input struct {
-			Prompt             string                       `json:"prompt"`
-			Sketch             int                          `json:"sketchIndex"`
-			SamplePreset       string                       `json:"samplePreset"`
-			ProjectID          string                       `json:"projectId"`
-			PanelID            string                       `json:"panelId"`
-			References         []project.ReferenceSelection `json:"references"`
-			UseSavedReferences bool                         `json:"useSavedReferences"`
-			Anchors            []project.AnchorSelection    `json:"anchors"`
-			UseSavedAnchors    bool                         `json:"useSavedAnchors"`
-		}
+		var input RenderRequest
 		if c.ShouldBindJSON(&input) != nil || strings.TrimSpace(input.Prompt) == "" || input.Sketch < project.NoSampleSketch || input.Sketch > 7 {
-			c.JSON(400, gin.H{"error": "请检查当前分镜的内容。"})
+			c.JSON(400, gin.H{"error": ErrInvalidInput.Error()})
 			return
 		}
-		owner := identity.CurrentUser(c).ID
-		var references []string
-		var anchors []project.AnchorSnapshot
-		if input.UseSavedReferences || len(input.References) > 0 || input.UseSavedAnchors || len(input.Anchors) > 0 {
-			var err error
-			references, anchors, err = projects.ResolveInputs(c.Request.Context(), owner, input.ProjectID, input.PanelID, input.References, input.Anchors)
-			if err != nil {
-				c.JSON(409, gin.H{"error": "请先保存当前项目、角色版本、参考方向、场景道具和分镜出场设置，再生成图片。"})
-				return
-			}
-		}
-		dir := filepath.Join(root, owner)
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			c.JSON(503, gin.H{"error": "图片保存目录不可用。"})
-			return
-		}
-		var data []byte
-		var err error
-		if mode == "ark" {
-			mu.Lock()
-			if liveAttempted {
-				mu.Unlock()
-				c.JSON(429, gin.H{"error": "本次服务启动的真实调用额度已用完。请先核对方舟用量。"})
-				return
-			}
-			liveAttempted = true
-			mu.Unlock()
-			data, err = generate(c.Request, key, input.Prompt, references)
-		} else {
-			atlas := demo
-			if input.SamplePreset == "campus-club" {
-				atlas = campus
-			}
-			if input.SamplePreset == "campus-club-3d" {
-				atlas = campus3D
-			}
-			data, err = sample(atlas, max(0, input.Sketch))
-		}
+		result, err := renderer.Render(c.Request.Context(), identity.CurrentUser(c).ID, input)
 		if err != nil {
-			c.JSON(502, gin.H{"error": err.Error()})
+			switch {
+			case errors.Is(err, ErrDisabled), errors.Is(err, ErrStorageFailed):
+				c.JSON(503, gin.H{"error": err.Error()})
+			case errors.Is(err, ErrInvalidInput):
+				c.JSON(400, gin.H{"error": err.Error()})
+			case errors.Is(err, ErrInputsUnsaved):
+				c.JSON(409, gin.H{"error": err.Error()})
+			case errors.Is(err, ErrQuotaExhausted):
+				c.JSON(429, gin.H{"error": err.Error()})
+			default:
+				c.JSON(502, gin.H{"error": err.Error()})
+			}
 			return
-		}
-		id := uuid.NewString()
-		if os.WriteFile(filepath.Join(dir, id+".jpg"), data, 0600) != nil {
-			c.JSON(503, gin.H{"error": "图片保存失败，请先核对调用用量。"})
-			return
-		}
-		result := gin.H{"id": id, "source": mode}
-		if len(input.References) > 0 {
-			result["references"] = input.References
-		}
-		if len(anchors) > 0 {
-			result["anchors"] = anchors
 		}
 		c.JSON(201, result)
 	})
+	return renderer
 }
 
 func loadAtlas(path string) image.Image {
@@ -167,7 +276,7 @@ func sample(atlas image.Image, index int) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-func generate(in *http.Request, key, prompt string, references []string) ([]byte, error) {
+func generate(ctx context.Context, key, prompt string, references []string) ([]byte, error) {
 	parameters := map[string]any{
 		"model": "doubao-seedream-5-0-flash-260915", "prompt": prompt, "size": "1792x1344",
 		"response_format": "b64_json", "watermark": true,
@@ -176,7 +285,7 @@ func generate(in *http.Request, key, prompt string, references []string) ([]byte
 		parameters["image"] = references
 	}
 	payload, _ := json.Marshal(parameters)
-	req, err := http.NewRequestWithContext(in.Context(), http.MethodPost,
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		"https://ark.cn-beijing.volces.com/api/v3/images/generations", bytes.NewReader(payload))
 	if err != nil {
 		return nil, errors.New("无法创建方舟请求。")
