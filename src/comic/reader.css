@@ -18,6 +18,8 @@
 .reader-format-tabs button[aria-pressed=true] { background:#454039; color:#ffca92; }
 .reader-format-tabs button:hover { color:#ffca92; }
 .reader-header-actions { display:flex; align-items:center; gap:14px; margin-left:auto; }
+.reader-export-png { display:flex; align-items:center; gap:6px; padding:6px 12px; border:1px solid #595247; border-radius:5px; background:#35322e; color:#ffcf9e; font-size:14px; white-space:nowrap; }
+.reader-export-png:hover { background:#48423a; border-color:#8a7254; color:#ffe0be; }
 .reader-review-toggle { display:flex; align-items:center; gap:7px; color:#c0c0bf; font-size:14px; padding:5px 8px; white-space:nowrap; }
 .reader-review-toggle[aria-pressed=true] { color:#ffca92; }
 .reader-menu { position:relative; }
@@ -138,6 +140,8 @@
   .reader-book-title { flex:1; padding-left:0; border:0; }
   .reader-book-title strong { font-size:15px; }
   .reader-header-actions { gap:3px; margin-left:0; }
+  .reader-export-png { padding:5px 8px; }
+  .reader-export-png > span { display:none; }
   .reader-review-toggle { padding:5px 8px; }
   .reader-review-toggle > span { display:none; }
   .reader-format-tabs { order:5; width:100%; background:none; padding:0; border:0; gap:4px; }

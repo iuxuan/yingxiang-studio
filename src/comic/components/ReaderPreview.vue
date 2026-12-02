@@ -7,7 +7,7 @@ import StoryboardReview from './StoryboardReview.vue';
 import Icon from './WorkbenchIcon.vue';
 import '../reader.css';
 const props = defineProps<{ draft: ComicDraft; warnings: string[]; saving?: boolean; saveLabel?: string }>();
-const emit = defineEmits<{ edit: [id: string]; settings: []; export: []; save: [] }>();
+const emit = defineEmits<{ edit: [id: string]; settings: []; export: []; exportPng: [preset: ReadingPreset]; save: [] }>();
 const mode = ref<'read' | 'review'>('read');
 const currentPanelId = ref(props.draft.panels[0]?.id || '');
 const hasSamples = computed(() => props.draft.panels.some(panel => panel.generatedImage?.source === 'mock' || (!panel.generatedImage && panel.sketchIndex !== NO_SAMPLE_SKETCH)));
@@ -18,6 +18,7 @@ watch(() => props.draft.id, () => { currentPanelId.value = props.draft.panels[0]
 function changePreset(preset: ReadingPreset) { applyReadingPreset(props.draft, preset); }
 function edit() { emit('edit', currentPanelId.value || props.draft.panels[0]!.id); }
 function settings() { if (menu.value) menu.value.open = false; emit('settings'); }
+function openPngExport() { if (menu.value) menu.value.open = false; emit('exportPng', currentReadingPreset(props.draft)); }
 function dismissMenu(event: PointerEvent) { if (menu.value?.open && event.target instanceof Node && !menu.value.contains(event.target)) menu.value.open = false; }
 function closeMenu() { if (menu.value) menu.value.open = false; menu.value?.querySelector('summary')?.focus(); }
 onMounted(() => document.addEventListener('pointerdown', dismissMenu));
@@ -33,8 +34,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissMenu));
         <button v-for="preset in readingPresets" :key="preset.id" :aria-pressed="currentReadingPreset(draft) === preset.id" @click="changePreset(preset.id)">{{ preset.name }}</button>
       </div>
       <div class="reader-header-actions">
+        <button type="button" class="reader-export-png" aria-label="导出漫画 PNG" @click="openPngExport"><Icon name="upload" :size="16" /><span>导出 PNG</span></button>
         <button class="reader-review-toggle" :aria-label="mode === 'read' ? '分镜审阅' : '继续阅读'" :aria-pressed="mode === 'review'" @click="mode = mode === 'review' ? 'read' : 'review'"><Icon :name="mode === 'read' ? 'note' : 'book'" :size="17" /><span>{{ mode === 'read' ? '分镜审阅' : '继续阅读' }}</span></button>
-        <details ref="menu" class="reader-menu" @keydown.esc.stop.prevent="closeMenu"><summary aria-label="阅读设置与保存"><Icon name="settings" :size="19" /></summary><div class="reader-menu-content"><p>{{ hasSamples ? '本话含内置样例或模拟图。' : hasUndrawn ? '本话部分分镜待绘制。' : '当前显示已采用的分镜图。' }}切换版式保留原图与对白。</p><small>{{ saveLabel || '未保存草稿' }}</small><button :disabled="saving" @click="$emit('save')"><Icon name="save" :size="16" />{{ saving ? '保存中…' : '保存阅读设置' }}</button><button @click="settings"><Icon name="settings" :size="16" />画风与创作设置</button><button @click="$emit('export')"><Icon name="upload" :size="16" />下载草稿备份</button></div></details>
+        <details ref="menu" class="reader-menu" @keydown.esc.stop.prevent="closeMenu"><summary aria-label="阅读设置与保存"><Icon name="settings" :size="19" /></summary><div class="reader-menu-content"><p>{{ hasSamples ? '本话含内置样例或模拟图。' : hasUndrawn ? '本话部分分镜待绘制。' : '当前显示已采用的分镜图。' }}切换版式保留原图与对白。</p><small>{{ saveLabel || '未保存草稿' }}</small><button :disabled="saving" @click="$emit('save')"><Icon name="save" :size="16" />{{ saving ? '保存中…' : '保存阅读设置' }}</button><button @click="openPngExport"><Icon name="upload" :size="16" />导出漫画 PNG</button><button @click="settings"><Icon name="settings" :size="16" />画风与创作设置</button><button @click="$emit('export')"><Icon name="note" :size="16" />下载 JSON 草稿备份</button></div></details>
       </div>
     </header>
     <ImmersiveReader v-if="mode === 'read'" :draft="draft" :start-panel-id="currentPanelId" @progress="currentPanelId = $event" />
