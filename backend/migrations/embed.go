@@ -9,3 +9,6 @@ var IdentitySQL string
 
 //go:embed 00002_comic_projects.sql
 var ProjectSQL string
+
+//go:embed 00003_generation_jobs.sql
+var JobsSQL string

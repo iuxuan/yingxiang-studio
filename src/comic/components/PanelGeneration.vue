@@ -4,20 +4,57 @@ import { useAuth } from '../../auth/context.ts';
 import { bodyReferenceImage, buildPanelPrompt, panelReferences, referenceViewFor } from '../panelPrompt.ts';
 import { activeCharacterVersion, characterReferenceURL, isUUID, referenceViews, type ComicDraft, type GeneratedImage, type Panel } from '../draft.ts';
 import { anchorSignature, panelAnchors } from '../anchors.ts';
+import {
+  anchorSelectionSignature,
+  cancelPanelJob,
+  createPanelJob,
+  getPanelJob,
+  isActiveJobStatus,
+  jobMatchesPanelDraft,
+  jobStatusLabel,
+  listPanelJobs,
+  type GenerationJob,
+  type GenerationJobInput,
+} from '../jobsClient.ts';
 import GenerationAnchors from './GenerationAnchors.vue';
 
 const props = defineProps<{ draft: ComicDraft; panel: Panel }>();
 const auth = useAuth();
 const pending = ref<'generate' | 'upload' | null>(null);
-const busy = computed(() => pending.value !== null);
+const cancelling = ref(false);
+const busy = computed(() => pending.value !== null || cancelling.value);
 const error = ref('');
 const notice = ref('');
 const candidate = ref<GeneratedImage | null>(null);
 const imageReady = ref(false);
 const mode = ref<'mock' | 'ark' | 'off'>('off');
+const asyncJobs = ref(false);
+const queueBackend = ref('');
+const activeJob = ref<GenerationJob | null>(null);
+const pollPaused = ref(false);
+
 let active = true;
 let contextVersion = 0;
-onBeforeUnmount(() => { active = false; });
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let pollFailures = 0;
+let retryKey = '';
+let retryFingerprint = '';
+let recoveredContext = '';
+const dismissedJobIds = new Set<string>();
+
+function stopPolling() {
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  pollFailures = 0;
+  pollPaused.value = false;
+}
+
+onBeforeUnmount(() => {
+  active = false;
+  stopPolling();
+});
 
 const cast = computed(() => props.draft.characters
   .filter(character => props.panel.characterIds.includes(character.id))
@@ -41,6 +78,7 @@ function changeOutfit(id: string, event: Event) {
 const references = computed(() => panelReferences(props.draft, props.panel));
 const referenceKey = computed(() => JSON.stringify(references.value));
 const anchorKey = computed(() => anchorSignature(panelAnchors(props.draft, props.panel)));
+const anchorSelectionKey = computed(() => anchorSelectionSignature(props.panel.anchorReferences));
 const versionLabel = computed(() => cast.value.flatMap(({ character, version }) => version
   ? [`${version.name} v${(character.versions?.indexOf(version) ?? -1) + 1}`]
   : []).join('、'));
@@ -49,23 +87,162 @@ const adoptedVersionLabel = computed(() => props.panel.generatedImage?.reference
   const index = character?.versions?.findIndex(version => version.id === reference.versionId) ?? -1;
   return index >= 0 ? [`${character!.versions![index]!.name} v${index + 1}${reference.view ? ' · ' + referenceViews.find(view => view.id === reference.view)?.name : ''}`] : [];
 }).join('、'));
+const queueLabel = computed(() => queueBackend.value === 'asynq-redis'
+  ? 'Asynq / Redis'
+  : queueBackend.value === 'local-fallback' ? '本地队列回退' : '');
+const currentJobMatches = computed(() => !activeJob.value || jobMatchesPanelDraft(activeJob.value, {
+  prompt: prompt.value,
+  sketchIndex: props.panel.sketchIndex,
+  samplePreset: props.draft.samplePreset,
+  referenceKey: referenceKey.value,
+  anchorSelectionKey: anchorSelectionKey.value,
+}));
 
 const prompt = computed(() => buildPanelPrompt(props.draft, props.panel));
 function discardCandidate() {
+  if (activeJob.value && activeJob.value.status === 'SUCCEEDED' && candidate.value?.id === activeJob.value.resultImage?.id) {
+    dismissedJobIds.add(activeJob.value.id);
+  }
   candidate.value = null;
   imageReady.value = false;
   error.value = '';
 }
 
+function applyJobState(job: GenerationJob, fromRecovery: boolean, version: number) {
+  activeJob.value = job;
+  if (isActiveJobStatus(job.status)) {
+    pending.value = 'generate';
+    error.value = '';
+    notice.value = fromRecovery
+      ? (job.status === 'QUEUED' ? '已恢复排队中的后台生成任务，正在等待执行…' : '已恢复进行中的后台生成任务，完成后将自动展示候选图…')
+      : (job.status === 'QUEUED' ? '任务已进入后台队列，刷新页面也不会丢失进度…' : '后台正在生成候选图，刷新页面可继续查看进度…');
+    if (auth.state.user?.id) {
+      schedulePoll(job.id, auth.state.user.id, version);
+    }
+    return;
+  }
+
+  stopPolling();
+  if (pending.value === 'generate') pending.value = null;
+
+  if (job.status === 'SUCCEEDED' && job.resultImage) {
+    error.value = '';
+    const alreadyAdopted = props.panel.generatedImage?.id === job.resultImage.id;
+    if (alreadyAdopted) {
+      return;
+    }
+    if (fromRecovery && dismissedJobIds.has(job.id)) {
+      return;
+    }
+    if (candidate.value?.id !== job.resultImage.id) {
+      imageReady.value = false;
+      candidate.value = job.resultImage;
+    }
+    const matches = jobMatchesPanelDraft(job, {
+      prompt: prompt.value,
+      sketchIndex: props.panel.sketchIndex,
+      samplePreset: props.draft.samplePreset,
+      referenceKey: referenceKey.value,
+      anchorSelectionKey: anchorSelectionKey.value,
+    });
+    if (fromRecovery) {
+      notice.value = matches
+        ? '已从后台任务恢复最近完成的候选图，确认后即可采用。'
+        : '已恢复上次后台完成的候选图（当前分镜文字或参考已有调整，请核对后采用或重新生成）。';
+    } else if (!matches) {
+      notice.value = '后台任务已完成（提交后分镜有新改动，请核对候选图后再决定是否采用）。';
+    } else {
+      notice.value = '后台生成已完成，核对候选图后可点击「确认采用」。';
+    }
+    return;
+  }
+
+  if (job.status === 'FAILED') {
+    if (!fromRecovery || !dismissedJobIds.has(job.id)) {
+      error.value = job.errorMessage || '最近一次后台生成任务执行失败，已有画面未受影响，请重试。';
+    }
+    notice.value = '';
+    return;
+  }
+
+  if (job.status === 'CANCELLED' && !fromRecovery) {
+    error.value = '';
+    notice.value = '排队任务已取消，已有画面未受影响。';
+  }
+}
+
+function schedulePoll(jobId: string, account: string, version: number, delayMs = 600) {
+  if (pollTimer !== null) clearTimeout(pollTimer);
+  pollPaused.value = false;
+  pollTimer = setTimeout(async () => {
+    pollTimer = null;
+    if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
+    try {
+      const latest = await getPanelJob(auth, account, jobId);
+      if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
+      pollFailures = 0;
+      applyJobState(latest, false, version);
+    } catch {
+      if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
+      pollFailures++;
+      if (pollFailures <= 5) {
+        schedulePoll(jobId, account, version, 1200);
+      } else {
+        pollPaused.value = true;
+        pending.value = null;
+        notice.value = '网络暂时波动，任务仍在后台保留。可点击「刷新状态」或刷新页面继续查看。';
+      }
+    }
+  }, delayMs);
+}
+
+async function recoverLatestJob(force = false) {
+  const account = auth.state.user?.id;
+  if (!account || !asyncJobs.value || auth.state.busy || typeof auth.api !== 'function') return;
+  if (!isUUID(props.draft.id) || !isUUID(props.panel.id)) return;
+  const ctxKey = `${account}:${props.draft.id}:${props.panel.id}`;
+  if (!force && recoveredContext === ctxKey) return;
+  const version = contextVersion;
+  try {
+    const jobs = await listPanelJobs(auth, account, props.draft.id, props.panel.id);
+    if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
+    recoveredContext = ctxKey;
+    const latest = jobs[0];
+    if (!latest) return;
+    applyJobState(latest, true, version);
+  } catch {
+    // Recovery is best-effort; never block normal editing when offline or auth is settling.
+  }
+}
+
 watch([
   () => auth.state.user?.id,
   () => props.draft.id,
-  () => props.draft.samplePreset,
   () => props.panel.id,
+  () => props.draft.samplePreset,
   () => props.panel.sketchIndex,
   () => props.panel.generatedImage?.id,
   prompt, referenceKey, anchorKey,
-], () => {
+], ([account, draftId, panelId], [prevAccount, prevDraftId, prevPanelId]) => {
+  retryKey = '';
+  retryFingerprint = '';
+  if (account !== prevAccount || draftId !== prevDraftId || panelId !== prevPanelId) {
+    stopPolling();
+    contextVersion++;
+    recoveredContext = '';
+    pending.value = null;
+    cancelling.value = false;
+    activeJob.value = null;
+    candidate.value = null;
+    imageReady.value = false;
+    error.value = '';
+    notice.value = '';
+    return;
+  }
+  if (pending.value === 'generate' && activeJob.value && isActiveJobStatus(activeJob.value.status)) {
+    notice.value = '分镜已更新；当前后台任务仍按提交时参数执行，完成后可决定是否采用。';
+    return;
+  }
   contextVersion++;
   const hadCandidate = candidate.value !== null;
   discardCandidate();
@@ -74,12 +251,29 @@ watch([
 
 watch(() => auth.state.user?.id, async account => {
   mode.value = 'off';
-  if (!account) return;
+  asyncJobs.value = false;
+  queueBackend.value = '';
+  if (!account || typeof auth.api !== 'function') return;
   try {
     const result = await auth.api('/api/panel-images', 'GET', undefined, account);
-    if (active && auth.state.user?.id === account && ['mock', 'ark'].includes(result?.mode)) mode.value = result.mode;
+    if (!active || auth.state.user?.id !== account) return;
+    if (['mock', 'ark'].includes(result?.mode)) mode.value = result.mode;
+    asyncJobs.value = result?.asyncJobs === true;
+    queueBackend.value = typeof result?.queue === 'string' ? result.queue : '';
   } catch { /* Mode is unavailable. */ }
 }, { immediate: true });
+
+watch([
+  () => auth.state.user?.id,
+  () => props.draft.id,
+  () => props.panel.id,
+  asyncJobs,
+  () => auth.state.busy,
+], ([account, , , enabled, authBusy]) => {
+  if (account && enabled && !authBusy) {
+    void recoverLatestJob();
+  }
+}, { flush: 'post', immediate: true });
 
 async function requestCandidate(kind: 'generate' | 'upload', request: () => Promise<GeneratedImage>) {
   const version = contextVersion;
@@ -96,27 +290,65 @@ async function requestCandidate(kind: 'generate' | 'upload', request: () => Prom
       error.value = reason instanceof Error ? reason.message : '候选图未能取得，请重试。';
     }
   } finally {
-    pending.value = null;
+    if (pending.value === kind) pending.value = null;
   }
+}
+
+function buildRenderInput(): GenerationJobInput {
+  return {
+    prompt: prompt.value,
+    sketchIndex: props.panel.sketchIndex,
+    samplePreset: props.draft.samplePreset,
+    projectId: props.draft.id,
+    panelId: props.panel.id,
+    references: references.value,
+    useSavedReferences: cast.value.some(({ character }) => !!character.versions?.length),
+    anchors: props.panel.anchorReferences ?? [],
+    useSavedAnchors: !!props.draft.anchors?.length,
+  };
 }
 
 async function generate() {
   const account = auth.state.user?.id;
   if (!account || mode.value === 'off' || busy.value || !props.panel.action.trim()) return;
+  const input = buildRenderInput();
+
+  if (asyncJobs.value) {
+    const version = contextVersion;
+    const fingerprint = JSON.stringify(input);
+    const idempotencyKey = retryKey && retryFingerprint === fingerprint ? retryKey : crypto.randomUUID();
+    retryKey = idempotencyKey;
+    retryFingerprint = fingerprint;
+    stopPolling();
+    pending.value = 'generate';
+    error.value = '';
+    notice.value = '正在提交后台生成任务…';
+    try {
+      const job = await createPanelJob(auth, account, props.draft.id, input, idempotencyKey);
+      if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
+      retryKey = '';
+      retryFingerprint = '';
+      dismissedJobIds.delete(job.id);
+      recoveredContext = `${account}:${props.draft.id}:${props.panel.id}`;
+      applyJobState(job, false, version);
+    } catch (reason) {
+      if (!active || version !== contextVersion) return;
+      const status = reason && typeof reason === 'object' && 'status' in reason ? (reason as { status?: number }).status : undefined;
+      if (status && status >= 400 && status < 500) {
+        retryKey = '';
+        retryFingerprint = '';
+      }
+      pending.value = null;
+      notice.value = '';
+      error.value = reason instanceof Error ? reason.message : '后台任务创建失败，请重试。';
+    }
+    return;
+  }
+
   const submittedReferences = referenceKey.value;
   const submittedAnchors = anchorKey.value;
   await requestCandidate('generate', async () => {
-    const result = await auth.api('/api/panel-images', 'POST', {
-      prompt: prompt.value,
-      sketchIndex: props.panel.sketchIndex,
-      samplePreset: props.draft.samplePreset,
-      projectId: props.draft.id,
-      panelId: props.panel.id,
-      references: references.value,
-      useSavedReferences: cast.value.some(({ character }) => !!character.versions?.length),
-      anchors: props.panel.anchorReferences ?? [],
-      useSavedAnchors: !!props.draft.anchors?.length,
-    }, account, {}, 130000);
+    const result = await auth.api('/api/panel-images', 'POST', input, account, {}, 130000);
     if (!isUUID(result?.id) || !['mock', 'ark'].includes(result.source)
         || JSON.stringify(result.references ?? []) !== submittedReferences
         || !Array.isArray(result.anchors ?? []) || anchorSignature(result.anchors ?? []) !== submittedAnchors) {
@@ -124,6 +356,50 @@ async function generate() {
     }
     return result;
   });
+}
+
+async function cancelActiveJob() {
+  const account = auth.state.user?.id;
+  const current = activeJob.value;
+  if (!account || !current || current.status !== 'QUEUED' || cancelling.value) return;
+  const version = contextVersion;
+  cancelling.value = true;
+  error.value = '';
+  try {
+    const { cancelled, job } = await cancelPanelJob(auth, account, current.id);
+    if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
+    applyJobState(job, false, version);
+    if (!cancelled) {
+      notice.value = '任务已进入执行或已结束，无法取消；已同步最新状态。';
+    }
+  } catch (reason) {
+    if (active && version === contextVersion) {
+      error.value = reason instanceof Error ? reason.message : '取消任务失败，请刷新状态重试。';
+    }
+  } finally {
+    cancelling.value = false;
+  }
+}
+
+async function refreshJobStatus() {
+  const account = auth.state.user?.id;
+  if (!account || !asyncJobs.value || cancelling.value) return;
+  const version = contextVersion;
+  const current = activeJob.value;
+  if (!current) {
+    await recoverLatestJob(true);
+    return;
+  }
+  error.value = '';
+  try {
+    const latest = await getPanelJob(auth, account, current.id);
+    if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
+    applyJobState(latest, false, version);
+  } catch (reason) {
+    if (active && version === contextVersion) {
+      error.value = reason instanceof Error ? reason.message : '暂时无法获取任务状态，请稍后重试。';
+    }
+  }
 }
 
 async function upload(event: Event) {
@@ -176,21 +452,38 @@ function panelImageURL(id: string) {
     <p v-if="!auth.state.user">登录后可生成或上传候选图。</p>
     <template v-else>
       <div class="panel-image-actions">
-        <button v-if="mode !== 'off'" class="wb-button" :disabled="busy || !panel.action.trim()" @click="generate">
-          {{ pending === 'generate' ? '正在生成…' : mode === 'ark' ? '生成 1 张（约 ¥0.12）' : '生成演示候选图' }}
+        <button v-if="mode !== 'off'" type="button" class="wb-button" :disabled="busy || !panel.action.trim()" @click="generate">
+          {{ pending === 'generate' ? (activeJob?.status === 'QUEUED' ? '任务排队中…' : '后台生成中…') : mode === 'ark' ? '生成 1 张（约 ¥0.12）' : '生成演示候选图' }}
         </button>
-        <button v-if="panel.previousImage" class="wb-button" :disabled="busy || !!candidate" @click="restorePrevious">恢复上一张</button>
+        <button v-if="panel.previousImage" type="button" class="wb-button" :disabled="busy || !!candidate" @click="restorePrevious">恢复上一张</button>
+      </div>
+      <div v-if="asyncJobs && activeJob" class="panel-job-card" :data-job-id="activeJob.id" :data-job-status="activeJob.status" aria-label="后台生成任务状态">
+        <div class="panel-job-header">
+          <span class="panel-job-badge" :class="'status-' + activeJob.status.toLowerCase()">{{ jobStatusLabel(activeJob.status) }}</span>
+          <span v-if="queueLabel" class="panel-job-meta">队列：{{ queueLabel }}</span>
+          <span v-if="!currentJobMatches && activeJob.status === 'SUCCEEDED'" class="panel-job-meta">参数已变更</span>
+        </div>
+        <div v-if="activeJob.status === 'QUEUED' || isActiveJobStatus(activeJob.status) || pollPaused" class="panel-job-actions">
+          <button v-if="activeJob.status === 'QUEUED'" type="button" class="wb-button" :disabled="cancelling" @click="cancelActiveJob">
+            {{ cancelling ? '正在取消…' : '取消排队' }}
+          </button>
+          <button type="button" class="wb-button" :disabled="cancelling" @click="refreshJobStatus">刷新状态</button>
+        </div>
       </div>
       <label class="panel-image-upload">上传候选图
         <input type="file" accept="image/png,image/jpeg" :disabled="busy" @change="upload">
       </label>
-      <p v-if="pending === 'upload'" role="status">正在上传候选图…</p>
-      <p v-if="mode === 'ark'">生成会将分镜描述和参考图发送给火山方舟。</p>
-      <p v-else-if="mode === 'mock'">演示模式使用本地样例图。</p>
+      <p v-if="pending === 'upload'" role="status" aria-live="polite">正在上传候选图…</p>
+      <p v-if="mode === 'ark'">
+        生成会将分镜描述和参考图发送给火山方舟。{{ asyncJobs ? '任务已接入后台持久化队列，刷新页面可恢复进度。' : '' }}
+      </p>
+      <p v-else-if="mode === 'mock'">
+        演示模式使用本地样例图。{{ asyncJobs ? `后台持久化队列已开启（${queueLabel || '已就绪'}），刷新页面可恢复任务与候选图。` : '' }}
+      </p>
       <p v-if="versionLabel && mode !== 'off'">本格选择 {{ versionLabel }}。修改角色或参考后，请先保存项目。</p>
     </template>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="error" class="panel-generation-feedback" role="alert">{{ error }}</p>
+    <p v-if="notice" class="panel-generation-feedback" role="status" aria-live="polite">{{ notice }}</p>
     <div v-if="candidate && auth.state.user" class="panel-candidate" aria-label="候选图对照">
       <div class="panel-image-comparison" :class="{ paired: !!panel.generatedImage }">
         <figure v-if="panel.generatedImage">
@@ -204,8 +497,8 @@ function panelImageURL(id: string) {
         </figure>
       </div>
       <div class="panel-image-actions">
-        <button class="wb-button primary" :disabled="!imageReady || busy" @click="adopt">确认采用</button>
-        <button class="wb-button" :disabled="busy" @click="discardCandidate">放弃候选</button>
+        <button type="button" class="wb-button primary" :disabled="!imageReady || busy" @click="adopt">确认采用</button>
+        <button type="button" class="wb-button" :disabled="busy" @click="discardCandidate">放弃候选</button>
       </div>
     </div>
     <p v-if="panel.generatedImage && adoptedVersionLabel">当前采用图使用 {{ adoptedVersionLabel }}。</p>
@@ -232,6 +525,16 @@ function panelImageURL(id: string) {
 
 <style scoped>
 .panel-image-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.panel-job-card { margin: 10px 0; padding: 10px 12px; border: 1px solid #d7cfc4; border-radius: 6px; background: #fbf8f3; display: grid; gap: 8px; }
+.panel-job-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.panel-job-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e8e1d8; color: #3c322b; }
+.panel-job-badge.status-queued, .panel-job-badge.status-running { background: #f3e3c8; color: #6e4512; }
+.panel-job-badge.status-succeeded { background: #dbece0; color: #1e5631; }
+.panel-job-badge.status-failed { background: #f6d9d5; color: #8c241b; }
+.panel-job-badge.status-cancelled { background: #e6e3df; color: #544c45; }
+.panel-job-meta { font-size: 12px; color: #5f564d; }
+.panel-job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.panel-generation-feedback { overflow-wrap: anywhere; }
 .panel-image-upload { display: grid; gap: 6px; margin: 12px 0; }
 .panel-image-upload input { width: 100%; min-width: 0; font: inherit; }
 .panel-candidate { margin: 14px 0; }

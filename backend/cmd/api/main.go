@@ -16,6 +16,7 @@ import (
 	"github.com/iuxuan/yingxiang-studio/backend/internal/devconfig"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/generation"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/identity"
+	"github.com/iuxuan/yingxiang-studio/backend/internal/jobs"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/planning"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/project"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,7 +33,7 @@ func main() {
 	if err != nil {
 		log.Fatal("invalid local database configuration")
 	}
-	config.MaxConns = 5
+	config.MaxConns = 8
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		log.Fatal("cannot create database pool")
@@ -40,7 +41,7 @@ func main() {
 	defer pool.Close()
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
 	var schemaExists bool
-	err = pool.QueryRow(startup, "SELECT to_regclass('dev_account') IS NOT NULL AND to_regclass('dev_session') IS NOT NULL AND to_regclass('comic_project') IS NOT NULL").Scan(&schemaExists)
+	err = pool.QueryRow(startup, "SELECT to_regclass('dev_account') IS NOT NULL AND to_regclass('dev_session') IS NOT NULL AND to_regclass('comic_project') IS NOT NULL AND to_regclass('generation_job') IS NOT NULL").Scan(&schemaExists)
 	cancel()
 	if err != nil || !schemaExists {
 		log.Fatal("database unavailable or migrations missing; run go run ./cmd/migrate first")
@@ -54,7 +55,32 @@ func main() {
 	projects := project.Store{Pool: pool, ReferenceRoot: "../output/character-references"}
 	project.Register(router, handler, projects)
 	planning.Register(router, handler, strings.TrimSpace(os.Getenv("ARK_STORYBOARD_MODEL")), strings.TrimSpace(os.Getenv("ARK_API_KEY")))
-	generation.Register(router, handler, projects, os.Getenv("PANEL_GENERATION_MODE"), "../output/panel-images", "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
+
+	renderer := generation.NewRenderer(projects, os.Getenv("PANEL_GENERATION_MODE"), "../output/panel-images", "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
+	jobStore := jobs.Store{Pool: pool}
+	if recovered, err := jobStore.RecoverInterruptedRunning(ctx); err != nil {
+		log.Printf("jobs: failed to recover interrupted running jobs: %v", err)
+	} else if recovered > 0 {
+		log.Printf("jobs: marked %d interrupted running job(s) as failed after restart", recovered)
+	}
+
+	redisAddr := strings.TrimSpace(os.Getenv("REDIS_QUEUE_ADDR"))
+	if redisAddr == "" {
+		redisAddr = "127.0.0.1:16379"
+	}
+	var dispatcher jobs.Dispatcher
+	if asynqRunner, err := jobs.StartAsynqRunner(ctx, redisAddr, jobs.DefaultQueue, jobStore, renderer); err == nil {
+		dispatcher = asynqRunner
+		log.Printf("jobs: Asynq worker connected to Redis queue at %s", redisAddr)
+	} else {
+		dispatcher = jobs.StartLocalRunner(jobStore, renderer)
+		log.Printf("jobs: Redis queue at %s unavailable (%v); using bounded local fallback worker", redisAddr, err)
+	}
+	defer dispatcher.Shutdown()
+
+	generation.RegisterWithOptions(router, handler, projects, renderer, dispatcher.Backend())
+	jobs.Register(router, handler, jobStore, renderer, dispatcher)
+
 	server := &http.Server{Addr: "127.0.0.1:8081", Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 135 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
