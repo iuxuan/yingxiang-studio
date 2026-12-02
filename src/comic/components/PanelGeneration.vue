@@ -6,8 +6,12 @@ import { activeCharacterVersion, characterReferenceURL, isUUID, referenceViews, 
 import { anchorSignature, panelAnchors } from '../anchors.ts';
 import {
   anchorSelectionSignature,
+  cancelCapabilityNote,
   cancelPanelJob,
+  costStatusLabel,
   createPanelJob,
+  formatFenToYuan,
+  getJobQuota,
   getPanelJob,
   isActiveJobStatus,
   jobMatchesPanelDraft,
@@ -15,6 +19,7 @@ import {
   listPanelJobs,
   type GenerationJob,
   type GenerationJobInput,
+  type JobQuotaSummary,
 } from '../jobsClient.ts';
 import GenerationAnchors from './GenerationAnchors.vue';
 
@@ -31,6 +36,8 @@ const mode = ref<'mock' | 'ark' | 'off'>('off');
 const asyncJobs = ref(false);
 const queueBackend = ref('');
 const activeJob = ref<GenerationJob | null>(null);
+const panelHistory = ref<GenerationJob[]>([]);
+const quota = ref<JobQuotaSummary | null>(null);
 const pollPaused = ref(false);
 
 let active = true;
@@ -97,6 +104,22 @@ const currentJobMatches = computed(() => !activeJob.value || jobMatchesPanelDraf
   referenceKey: referenceKey.value,
   anchorSelectionKey: anchorSelectionKey.value,
 }));
+const quotaBlockedReason = computed(() => {
+  const q = quota.value;
+  if (!asyncJobs.value || !q) return '';
+  if (q.dailyLimit > 0 && q.dailyUsed >= q.dailyLimit) {
+    return `今日单格额度已用完（${q.dailyUsed}/${q.dailyLimit}），请明天再试。`;
+  }
+  if (q.mode === 'ark' && q.dailyBudgetFen > 0 && q.estimatedSpendFen + q.perJobEstimateFen > q.dailyBudgetFen) {
+    return `今日估算支出已达预算上限（${formatFenToYuan(q.estimatedSpendFen)} / ${formatFenToYuan(q.dailyBudgetFen)}），已暂停付费生成。`;
+  }
+  if (q.maxActivePerUser > 0 && q.activeJobs >= q.maxActivePerUser) {
+    return `当前账号并发任务已达上限（${q.activeJobs}/${q.maxActivePerUser}），请等待完成或取消排队。`;
+  }
+  return '';
+});
+const canRequestCancel = computed(() => !!activeJob.value
+  && (activeJob.value.status === 'QUEUED' || activeJob.value.status === 'RUNNING'));
 
 const prompt = computed(() => buildPanelPrompt(props.draft, props.panel));
 function discardCandidate() {
@@ -108,14 +131,41 @@ function discardCandidate() {
   error.value = '';
 }
 
+function upsertHistory(job: GenerationJob) {
+  const next = [job, ...panelHistory.value.filter(item => item.id !== job.id)];
+  panelHistory.value = next.slice(0, 5);
+}
+
+async function refreshQuota() {
+  const account = auth.state.user?.id;
+  if (!account || !asyncJobs.value || auth.state.busy || typeof auth.api !== 'function') return;
+  try {
+    const summary = await getJobQuota(auth, account);
+    if (active && auth.state.user?.id === account) {
+      quota.value = summary;
+    }
+  } catch {
+    // Best-effort quota telemetry; server still enforces limits atomically.
+  }
+}
+
 function applyJobState(job: GenerationJob, fromRecovery: boolean, version: number) {
   activeJob.value = job;
+  upsertHistory(job);
   if (isActiveJobStatus(job.status)) {
     pending.value = 'generate';
     error.value = '';
-    notice.value = fromRecovery
-      ? (job.status === 'QUEUED' ? '已恢复排队中的后台生成任务，正在等待执行…' : '已恢复进行中的后台生成任务，完成后将自动展示候选图…')
-      : (job.status === 'QUEUED' ? '任务已进入后台队列，刷新页面也不会丢失进度…' : '后台正在生成候选图，刷新页面可继续查看进度…');
+    if (job.status === 'CANCEL_REQUESTED') {
+      notice.value = '已记录取消请求：若上游已完成推理，将按真实结果保留候选图与费用记录。';
+    } else if (fromRecovery) {
+      notice.value = job.status === 'QUEUED'
+        ? '已恢复排队中的后台生成任务，正在等待执行…'
+        : `已恢复进行中的后台任务（${job.stageLabel} · ${job.progress}%）…`;
+    } else {
+      notice.value = job.status === 'QUEUED'
+        ? '任务已进入后台队列，刷新页面也不会丢失进度…'
+        : `${job.stageLabel}（${job.progress}%），刷新页面可继续查看进度…`;
+    }
     if (auth.state.user?.id) {
       schedulePoll(job.id, auth.state.user.id, version);
     }
@@ -124,6 +174,7 @@ function applyJobState(job: GenerationJob, fromRecovery: boolean, version: numbe
 
   stopPolling();
   if (pending.value === 'generate') pending.value = null;
+  void refreshQuota();
 
   if (job.status === 'SUCCEEDED' && job.resultImage) {
     error.value = '';
@@ -145,7 +196,9 @@ function applyJobState(job: GenerationJob, fromRecovery: boolean, version: numbe
       referenceKey: referenceKey.value,
       anchorSelectionKey: anchorSelectionKey.value,
     });
-    if (fromRecovery) {
+    if (job.cancelRequested) {
+      notice.value = '该任务在收到取消请求前已完成推理，已保留真实候选图与费用记录，请核对后决定是否采用。';
+    } else if (fromRecovery) {
       notice.value = matches
         ? '已从后台任务恢复最近完成的候选图，确认后即可采用。'
         : '已恢复上次后台完成的候选图（当前分镜文字或参考已有调整，请核对后采用或重新生成）。';
@@ -154,6 +207,14 @@ function applyJobState(job: GenerationJob, fromRecovery: boolean, version: numbe
     } else {
       notice.value = '后台生成已完成，核对候选图后可点击「确认采用」。';
     }
+    return;
+  }
+
+  if (job.status === 'NEEDS_RECONCILIATION') {
+    if (!fromRecovery || !dismissedJobIds.has(job.id)) {
+      error.value = job.errorMessage || '上游请求超时或服务重启，是否已生成并扣费待核对；已停止自动重试，请核对用量后再决定是否重试。';
+    }
+    notice.value = '';
     return;
   }
 
@@ -167,7 +228,7 @@ function applyJobState(job: GenerationJob, fromRecovery: boolean, version: numbe
 
   if (job.status === 'CANCELLED' && !fromRecovery) {
     error.value = '';
-    notice.value = '排队任务已取消，已有画面未受影响。';
+    notice.value = '排队任务已取消并释放额度，已有画面未受影响。';
   }
 }
 
@@ -204,9 +265,13 @@ async function recoverLatestJob(force = false) {
   if (!force && recoveredContext === ctxKey) return;
   const version = contextVersion;
   try {
-    const jobs = await listPanelJobs(auth, account, props.draft.id, props.panel.id);
+    const [jobs] = await Promise.all([
+      listPanelJobs(auth, account, props.draft.id, props.panel.id),
+      refreshQuota(),
+    ]);
     if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
     recoveredContext = ctxKey;
+    panelHistory.value = jobs.slice(0, 5);
     const latest = jobs[0];
     if (!latest) return;
     applyJobState(latest, true, version);
@@ -233,6 +298,8 @@ watch([
     pending.value = null;
     cancelling.value = false;
     activeJob.value = null;
+    panelHistory.value = [];
+    if (account !== prevAccount) quota.value = null;
     candidate.value = null;
     imageReady.value = false;
     error.value = '';
@@ -253,6 +320,7 @@ watch(() => auth.state.user?.id, async account => {
   mode.value = 'off';
   asyncJobs.value = false;
   queueBackend.value = '';
+  quota.value = null;
   if (!account || typeof auth.api !== 'function') return;
   try {
     const result = await auth.api('/api/panel-images', 'GET', undefined, account);
@@ -331,6 +399,7 @@ async function generate() {
       dismissedJobIds.delete(job.id);
       recoveredContext = `${account}:${props.draft.id}:${props.panel.id}`;
       applyJobState(job, false, version);
+      void refreshQuota();
     } catch (reason) {
       if (!active || version !== contextVersion) return;
       const status = reason && typeof reason === 'object' && 'status' in reason ? (reason as { status?: number }).status : undefined;
@@ -341,6 +410,7 @@ async function generate() {
       pending.value = null;
       notice.value = '';
       error.value = reason instanceof Error ? reason.message : '后台任务创建失败，请重试。';
+      void refreshQuota();
     }
     return;
   }
@@ -361,16 +431,19 @@ async function generate() {
 async function cancelActiveJob() {
   const account = auth.state.user?.id;
   const current = activeJob.value;
-  if (!account || !current || current.status !== 'QUEUED' || cancelling.value) return;
+  if (!account || !current || !canRequestCancel.value || cancelling.value) return;
   const version = contextVersion;
   cancelling.value = true;
   error.value = '';
   try {
-    const { cancelled, job } = await cancelPanelJob(auth, account, current.id);
+    const { disposition, job } = await cancelPanelJob(auth, account, current.id);
     if (!active || version !== contextVersion || auth.state.user?.id !== account) return;
     applyJobState(job, false, version);
-    if (!cancelled) {
-      notice.value = '任务已进入执行或已结束，无法取消；已同步最新状态。';
+    void refreshQuota();
+    if (disposition === 'requested') {
+      notice.value = '已提交取消请求；当前服务已开始执行，若无法拦截上游推理将保留真实结果与费用记录。';
+    } else if (disposition === 'terminal') {
+      notice.value = '任务已结束，无法取消；已同步最新状态。';
     }
   } catch (reason) {
     if (active && version === contextVersion) {
@@ -386,6 +459,7 @@ async function refreshJobStatus() {
   if (!account || !asyncJobs.value || cancelling.value) return;
   const version = contextVersion;
   const current = activeJob.value;
+  void refreshQuota();
   if (!current) {
     await recoverLatestJob(true);
     return;
@@ -452,30 +526,87 @@ function panelImageURL(id: string) {
     <p v-if="!auth.state.user">登录后可生成或上传候选图。</p>
     <template v-else>
       <div class="panel-image-actions">
-        <button v-if="mode !== 'off'" type="button" class="wb-button" :disabled="busy || !panel.action.trim()" @click="generate">
-          {{ pending === 'generate' ? (activeJob?.status === 'QUEUED' ? '任务排队中…' : '后台生成中…') : mode === 'ark' ? '生成 1 张（约 ¥0.12）' : '生成演示候选图' }}
+        <button
+          v-if="mode !== 'off'"
+          type="button"
+          class="wb-button"
+          :disabled="busy || !panel.action.trim() || !!quotaBlockedReason"
+          @click="generate"
+        >
+          {{
+            pending === 'generate'
+              ? (activeJob?.status === 'QUEUED' ? '任务排队中…' : activeJob?.status === 'CANCEL_REQUESTED' ? '已请求取消…' : '后台生成中…')
+              : mode === 'ark' ? '生成 1 张（约 ¥0.12）' : '生成演示候选图'
+          }}
         </button>
         <button v-if="panel.previousImage" type="button" class="wb-button" :disabled="busy || !!candidate" @click="restorePrevious">恢复上一张</button>
       </div>
-      <div v-if="asyncJobs && activeJob" class="panel-job-card" :data-job-id="activeJob.id" :data-job-status="activeJob.status" aria-label="后台生成任务状态">
+      <div v-if="asyncJobs && quota" class="panel-quota-bar" aria-label="生成并发与今日额度">
+        <span>并发 <strong>{{ quota.activeJobs }}/{{ quota.maxActivePerUser }}</strong></span>
+        <span>今日额度 <strong>{{ quota.dailyUsed }}/{{ quota.dailyLimit }}</strong></span>
+        <span>全局排队 <strong>{{ quota.globalQueuedJobs }}/{{ quota.maxGlobalQueue }}</strong></span>
+        <span v-if="quota.mode === 'ark'">
+          今日估算 <strong>{{ formatFenToYuan(quota.estimatedSpendFen) }}</strong>
+          <template v-if="quota.dailyBudgetFen > 0"> / {{ formatFenToYuan(quota.dailyBudgetFen) }}</template>
+        </span>
+        <span v-else>演示成本 <strong>¥0.00</strong></span>
+        <span v-if="quota.unconfirmedCostJobs > 0" class="panel-quota-warn">待核对费用 {{ quota.unconfirmedCostJobs }} 笔</span>
+      </div>
+      <p v-if="quotaBlockedReason" class="panel-generation-feedback" role="status" aria-live="polite">{{ quotaBlockedReason }}</p>
+      <div
+        v-if="asyncJobs && activeJob"
+        class="panel-job-card"
+        :data-job-id="activeJob.id"
+        :data-job-status="activeJob.status"
+        :data-job-stage="activeJob.stage"
+        aria-label="后台生成任务状态"
+      >
         <div class="panel-job-header">
           <span class="panel-job-badge" :class="'status-' + activeJob.status.toLowerCase()">{{ jobStatusLabel(activeJob.status) }}</span>
+          <span class="panel-job-meta">{{ activeJob.stageLabel }} · {{ activeJob.progress }}%</span>
           <span v-if="queueLabel" class="panel-job-meta">队列：{{ queueLabel }}</span>
           <span v-if="!currentJobMatches && activeJob.status === 'SUCCEEDED'" class="panel-job-meta">参数已变更</span>
         </div>
-        <div v-if="activeJob.status === 'QUEUED' || isActiveJobStatus(activeJob.status) || pollPaused" class="panel-job-actions">
-          <button v-if="activeJob.status === 'QUEUED'" type="button" class="wb-button" :disabled="cancelling" @click="cancelActiveJob">
-            {{ cancelling ? '正在取消…' : '取消排队' }}
+        <progress
+          class="panel-job-progress"
+          :class="'status-' + activeJob.status.toLowerCase()"
+          max="100"
+          :value="activeJob.progress"
+          :aria-label="`${activeJob.stageLabel}（${activeJob.progress}%）`"
+        />
+        <div class="panel-job-details">
+          <span>{{ costStatusLabel(activeJob.costStatus, activeJob.estimatedCostFen) }}</span>
+          <span>自动重试上限：{{ activeJob.maxRetries }} 次</span>
+          <span v-if="activeJob.status === 'QUEUED' && activeJob.queuePosition">
+            前方约有 {{ Math.max(0, activeJob.queuePosition - 1) }} 个排队任务
+          </span>
+          <span v-if="activeJob.cancelRequested && activeJob.status === 'SUCCEEDED'">曾请求取消（已完成）</span>
+        </div>
+        <p v-if="cancelCapabilityNote(activeJob)" class="panel-job-note">{{ cancelCapabilityNote(activeJob) }}</p>
+        <div v-if="canRequestCancel || isActiveJobStatus(activeJob.status) || pollPaused" class="panel-job-actions">
+          <button v-if="canRequestCancel" type="button" class="wb-button" :disabled="cancelling" @click="cancelActiveJob">
+            {{ cancelling ? '正在提交取消…' : activeJob.status === 'QUEUED' ? '取消排队' : '请求取消' }}
           </button>
           <button type="button" class="wb-button" :disabled="cancelling" @click="refreshJobStatus">刷新状态</button>
         </div>
       </div>
+      <details v-if="asyncJobs && panelHistory.length" class="panel-job-history">
+        <summary>本格最近任务与费用记录（{{ panelHistory.length }}）</summary>
+        <ul>
+          <li v-for="item in panelHistory" :key="item.id">
+            <span class="panel-job-badge" :class="'status-' + item.status.toLowerCase()">{{ jobStatusLabel(item.status) }}</span>
+            <span>{{ item.stageLabel }}</span>
+            <span class="panel-job-meta">{{ costStatusLabel(item.costStatus, item.estimatedCostFen) }}</span>
+            <span v-if="item.errorMessage && item.status !== 'SUCCEEDED'" class="panel-job-history-error">{{ item.errorMessage }}</span>
+          </li>
+        </ul>
+      </details>
       <label class="panel-image-upload">上传候选图
         <input type="file" accept="image/png,image/jpeg" :disabled="busy" @change="upload">
       </label>
       <p v-if="pending === 'upload'" role="status" aria-live="polite">正在上传候选图…</p>
       <p v-if="mode === 'ark'">
-        生成会将分镜描述和参考图发送给火山方舟。{{ asyncJobs ? '任务已接入后台持久化队列，刷新页面可恢复进度。' : '' }}
+        生成会将分镜描述和参考图发送给火山方舟。{{ asyncJobs ? '任务已接入后台持久化队列、并发限流与额度台账，刷新页面可恢复进度。' : '' }}
       </p>
       <p v-else-if="mode === 'mock'">
         演示模式使用本地样例图。{{ asyncJobs ? `后台持久化队列已开启（${queueLabel || '已就绪'}），刷新页面可恢复任务与候选图。` : '' }}
@@ -525,15 +656,35 @@ function panelImageURL(id: string) {
 
 <style scoped>
 .panel-image-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.panel-quota-bar { margin: 10px 0; padding: 8px 10px; border: 1px solid #dfd7cc; border-radius: 6px; background: #f8f4ee; display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; color: #54493f; }
+.panel-quota-bar strong { color: #2b231d; font-weight: 600; }
+.panel-quota-warn { color: #8c241b; font-weight: 600; }
 .panel-job-card { margin: 10px 0; padding: 10px 12px; border: 1px solid #d7cfc4; border-radius: 6px; background: #fbf8f3; display: grid; gap: 8px; }
 .panel-job-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .panel-job-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e8e1d8; color: #3c322b; }
-.panel-job-badge.status-queued, .panel-job-badge.status-running { background: #f3e3c8; color: #6e4512; }
+.panel-job-badge.status-queued, .panel-job-badge.status-running, .panel-job-badge.status-cancel_requested { background: #f3e3c8; color: #6e4512; }
 .panel-job-badge.status-succeeded { background: #dbece0; color: #1e5631; }
-.panel-job-badge.status-failed { background: #f6d9d5; color: #8c241b; }
+.panel-job-badge.status-failed, .panel-job-badge.status-needs_reconciliation { background: #f6d9d5; color: #8c241b; }
 .panel-job-badge.status-cancelled { background: #e6e3df; color: #544c45; }
 .panel-job-meta { font-size: 12px; color: #5f564d; }
+.panel-job-progress { appearance: none; -webkit-appearance: none; width: 100%; height: 8px; border: 0; border-radius: 999px; overflow: hidden; background: #e8e0d5; }
+.panel-job-progress::-webkit-progress-bar { background: #e8e0d5; border-radius: 999px; }
+.panel-job-progress::-webkit-progress-value { background: #d96b27; border-radius: 999px; transition: width 0.2s ease; }
+.panel-job-progress::-moz-progress-bar { background: #d96b27; border-radius: 999px; }
+.panel-job-progress.status-succeeded::-webkit-progress-value,
+.panel-job-progress.status-succeeded::-moz-progress-bar { background: #2e7d47; }
+.panel-job-progress.status-failed::-webkit-progress-value,
+.panel-job-progress.status-failed::-moz-progress-bar,
+.panel-job-progress.status-needs_reconciliation::-webkit-progress-value,
+.panel-job-progress.status-needs_reconciliation::-moz-progress-bar { background: #b5382a; }
+.panel-job-details { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: #5f564d; }
+.panel-job-note { margin: 0; font-size: 12px; color: #64594e; overflow-wrap: anywhere; }
 .panel-job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.panel-job-history { margin: 10px 0; padding: 8px 10px; border: 1px solid #e3dcd2; border-radius: 6px; background: #fffdfa; font-size: 12px; }
+.panel-job-history summary { cursor: pointer; font-weight: 600; color: #473c33; }
+.panel-job-history ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.panel-job-history li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 6px; border-top: 1px dashed #e7e0d6; }
+.panel-job-history-error { flex-basis: 100%; color: #8c241b; overflow-wrap: anywhere; }
 .panel-generation-feedback { overflow-wrap: anywhere; }
 .panel-image-upload { display: grid; gap: 6px; margin: 12px 0; }
 .panel-image-upload input { width: 100%; min-width: 0; font: inherit; }

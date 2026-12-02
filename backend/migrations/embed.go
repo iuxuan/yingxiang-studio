@@ -12,3 +12,6 @@ var ProjectSQL string
 
 //go:embed 00003_generation_jobs.sql
 var JobsSQL string
+
+//go:embed 00004_job_progress_quota.sql
+var JobQuotaSQL string

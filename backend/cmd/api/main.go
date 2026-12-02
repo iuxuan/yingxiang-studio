@@ -41,7 +41,17 @@ func main() {
 	defer pool.Close()
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
 	var schemaExists bool
-	err = pool.QueryRow(startup, "SELECT to_regclass('dev_account') IS NOT NULL AND to_regclass('dev_session') IS NOT NULL AND to_regclass('comic_project') IS NOT NULL AND to_regclass('generation_job') IS NOT NULL").Scan(&schemaExists)
+	err = pool.QueryRow(startup, `
+		SELECT to_regclass('dev_account') IS NOT NULL
+		   AND to_regclass('dev_session') IS NOT NULL
+		   AND to_regclass('comic_project') IS NOT NULL
+		   AND to_regclass('generation_job') IS NOT NULL
+		   AND EXISTS(
+		     SELECT 1 FROM information_schema.columns
+		     WHERE table_schema = current_schema()
+		       AND table_name = 'generation_job'
+		       AND column_name = 'cost_status'
+		   )`).Scan(&schemaExists)
 	cancel()
 	if err != nil || !schemaExists {
 		log.Fatal("database unavailable or migrations missing; run go run ./cmd/migrate first")
@@ -57,11 +67,14 @@ func main() {
 	planning.Register(router, handler, strings.TrimSpace(os.Getenv("ARK_STORYBOARD_MODEL")), strings.TrimSpace(os.Getenv("ARK_API_KEY")))
 
 	renderer := generation.NewRenderer(projects, os.Getenv("PANEL_GENERATION_MODE"), "../output/panel-images", "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
-	jobStore := jobs.Store{Pool: pool}
+	jobStore := jobs.Store{
+		Pool:   pool,
+		Policy: jobs.PolicyFromEnv(renderer.AvailableMode()),
+	}
 	if recovered, err := jobStore.RecoverInterruptedRunning(ctx); err != nil {
 		log.Printf("jobs: failed to recover interrupted running jobs: %v", err)
 	} else if recovered > 0 {
-		log.Printf("jobs: marked %d interrupted running job(s) as failed after restart", recovered)
+		log.Printf("jobs: reconciled/marked %d interrupted running job(s) after restart", recovered)
 	}
 
 	redisAddr := strings.TrimSpace(os.Getenv("REDIS_QUEUE_ADDR"))
@@ -78,8 +91,21 @@ func main() {
 	}
 	defer dispatcher.Shutdown()
 
+	rateRedisAddr := strings.TrimSpace(os.Getenv("REDIS_CACHE_ADDR"))
+	if rateRedisAddr == "" {
+		rateRedisAddr = "127.0.0.1:16380"
+	}
+	var rateLimiter jobs.RateLimiter
+	if rl, err := jobs.NewRedisRateLimiter(ctx, rateRedisAddr, "yingxiang:job:rl"); err == nil {
+		rateLimiter = rl
+		defer func() { _ = rl.Close() }()
+		log.Printf("jobs: Redis burst rate limiter connected at %s", rateRedisAddr)
+	} else {
+		log.Printf("jobs: Redis cache at %s unavailable (%v); using PG transactional concurrency/quota admission", rateRedisAddr, err)
+	}
+
 	generation.RegisterWithOptions(router, handler, projects, renderer, dispatcher.Backend())
-	jobs.Register(router, handler, jobStore, renderer, dispatcher)
+	jobs.RegisterWithRateLimiter(router, handler, jobStore, renderer, dispatcher, rateLimiter)
 
 	server := &http.Server{Addr: "127.0.0.1:8081", Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 135 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
 	listener, err := net.Listen("tcp", server.Addr)

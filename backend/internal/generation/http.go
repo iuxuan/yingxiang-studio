@@ -28,12 +28,19 @@ import (
 const maxImageBytes = 12 << 20
 
 var (
-	ErrDisabled       = errors.New("单格生成未启用。请在本地 Go 服务配置生成模式。")
-	ErrInvalidInput   = errors.New("请检查当前分镜的内容。")
-	ErrInputsUnsaved  = errors.New("请先保存当前项目、角色版本、参考方向、场景道具和分镜出场设置，再生成图片。")
-	ErrQuotaExhausted = errors.New("本次服务启动的真实调用额度已用完。请先核对方舟用量。")
-	ErrStorageFailed  = errors.New("图片保存失败，请先核对调用用量。")
+	ErrDisabled               = errors.New("单格生成未启用。请在本地 Go 服务配置生成模式。")
+	ErrInvalidInput           = errors.New("请检查当前分镜的内容。")
+	ErrInputsUnsaved          = errors.New("请先保存当前项目、角色版本、参考方向、场景道具和分镜出场设置，再生成图片。")
+	ErrQuotaExhausted         = errors.New("本次服务启动的真实调用额度已用完。请先核对方舟用量。")
+	ErrStorageFailed          = errors.New("图片保存失败，请先核对调用用量。")
+	ErrAmbiguousProvider      = errors.New("方舟连接失败或超时，上游是否已受理并计费待核对，请先核对用量。")
+	ErrCanceledBeforeProvider = errors.New("已在调用生成服务前取消任务。")
 )
+
+// RenderHooks reports real execution stage milestones and allows clean pre-provider cancellation.
+type RenderHooks struct {
+	OnStage func(stage string, progress int) error
+}
 
 // RenderRequest is the validated panel generation request shared by sync and queued jobs.
 type RenderRequest struct {
@@ -104,6 +111,19 @@ func (r *Renderer) ValidateAndResolve(ctx context.Context, owner string, input R
 }
 
 func (r *Renderer) Render(ctx context.Context, owner string, input RenderRequest) (*project.GeneratedImage, error) {
+	return r.RenderWithHooks(ctx, owner, input, RenderHooks{})
+}
+
+func (r *Renderer) RenderWithHooks(ctx context.Context, owner string, input RenderRequest, hooks RenderHooks) (*project.GeneratedImage, error) {
+	report := func(stage string, progress int) error {
+		if hooks.OnStage == nil {
+			return nil
+		}
+		return hooks.OnStage(stage, progress)
+	}
+	if err := report("PREPARING_INPUTS", 20); err != nil {
+		return nil, err
+	}
 	references, anchors, err := r.ValidateAndResolve(ctx, owner, input)
 	if err != nil {
 		return nil, err
@@ -111,6 +131,9 @@ func (r *Renderer) Render(ctx context.Context, owner string, input RenderRequest
 	dir := filepath.Join(r.root, owner)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, ErrStorageFailed
+	}
+	if err := report("RENDERING_MODEL", 55); err != nil {
+		return nil, err
 	}
 	var data []byte
 	if r.mode == "ark" {
@@ -133,6 +156,9 @@ func (r *Renderer) Render(ctx context.Context, owner string, input RenderRequest
 		data, err = sample(atlas, max(0, input.Sketch))
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := report("PERSISTING_ASSET", 85); err != nil {
 		return nil, err
 	}
 	id := uuid.NewString()
@@ -295,7 +321,7 @@ func generate(ctx context.Context, key, prompt string, references []string) ([]b
 	client := http.Client{Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(req)
 	if err != nil {
-		return nil, errors.New("方舟连接失败或超时，请先核对用量。")
+		return nil, ErrAmbiguousProvider
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
