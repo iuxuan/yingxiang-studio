@@ -674,3 +674,33 @@
     min-block-size: 44px;
   }
 }
+
+.comic-export-dialog { width: min(640px, calc(100vw - 24px)); max-height: min(88dvh, 820px); overflow-y: auto; }
+.export-disclosure { margin: 0 0 14px; line-height: 1.65; }
+.workbench-app .export-preset-group { margin: 0 0 16px; padding: 0; border: 0; }
+.workbench-app .export-preset-group legend { font-size: 0.9375rem; font-weight: 600; color: #313b4a; margin-bottom: 10px; }
+.export-preset-options { display: grid; gap: 8px; }
+.workbench-app .export-preset-option { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid #cfd8e4; border-radius: 6px; background: #fbfcfe; cursor: pointer; }
+.workbench-app .export-preset-option:hover { border-color: #f08a4b; background: #fff8f2; }
+.workbench-app .export-preset-option.selected { border-color: #f77832; background: #fff3e7; box-shadow: inset 0 0 0 1px #f77832; }
+.workbench-app .export-preset-option input { margin-top: 3px; accent-color: #f77832; flex-shrink: 0; }
+.workbench-app .export-preset-option span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.workbench-app .export-preset-option strong { font-size: 0.9375rem; color: #2a3342; }
+.workbench-app .export-preset-option small { font-size: 0.8125rem; line-height: 1.5; color: #677284; }
+.export-primary-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.export-primary-actions .wb-button { min-block-size: 40px; }
+.export-status { margin: 12px 0 0; font-size: 0.875rem; color: #2b5c3f; background: #eef8f1; border: 1px solid #c5e3cf; border-radius: 5px; padding: 8px 12px; line-height: 1.5; }
+.export-note { margin: 8px 0 0; font-size: 0.8125rem; color: #7c3a14; background: #fff5ea; border: 1px solid #f0cfa9; border-radius: 5px; padding: 8px 12px; line-height: 1.5; }
+.export-result-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.export-result-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; border: 1px solid #d9e0eb; border-radius: 6px; background: #fff; }
+.export-result-thumb { width: 96px; max-height: 136px; overflow: hidden; border: 1px solid #d3dae5; border-radius: 4px; background: #f5f3ee; display: flex; align-items: flex-start; justify-content: center; }
+.export-result-thumb img { display: block; width: 100%; height: auto; }
+.export-result-meta { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.export-result-meta strong { font-size: 0.875rem; color: #2b3442; overflow-wrap: anywhere; }
+.export-result-meta span { font-size: 0.8125rem; color: #677284; }
+.export-download-link { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; text-decoration: none; min-block-size: 36px; padding: 6px 12px; font-size: 0.875rem; }
+@media (max-width: 640px) {
+  .export-result-card { grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
+  .export-result-thumb { width: 76px; }
+  .export-primary-actions .wb-button, .export-download-link { min-block-size: 44px; }
+}

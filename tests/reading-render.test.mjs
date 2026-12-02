@@ -9,6 +9,7 @@ test('三种版式实际渲染 Vue 组件，默认画外下方、区分类型标
   try {
     const { default: Reader } = await server.ssrLoadModule('/src/comic/components/ReaderPreview.vue');
     const { default: StoryboardEditor } = await server.ssrLoadModule('/src/comic/components/StoryboardEditor.vue');
+    const { default: ComicExportDialog } = await server.ssrLoadModule('/src/comic/components/ComicExportDialog.vue');
     const { authKey } = await server.ssrLoadModule('/src/auth/context.ts');
     const { createCampusSampleDraft } = await server.ssrLoadModule('/src/comic/campusSample.ts');
     const { applyReadingPreset, readingPresets } = await server.ssrLoadModule('/src/comic/reading.ts');
@@ -66,5 +67,17 @@ test('三种版式实际渲染 Vue 组件，默认画外下方、区分类型标
     assert.ok(editorHtml.includes('aria-label="删除第 2 条对白"'));
     assert.ok(editorHtml.includes('空白条编辑时保留，阅读预览中不会显示空气泡'));
     assert.equal('letteringPlacement' in editDraft.panels[0], false);
+
+    const exportApp = createSSRApp({
+      render: () => h(ComicExportDialog, { draft: editDraft }),
+    });
+    exportApp.provide(authKey, { state: { user: null, busy: false } });
+    const exportHtml = await renderToString(exportApp);
+    assert.ok(exportHtml.includes('导出漫画 PNG'));
+    assert.ok(exportHtml.includes('长条 PNG（整话单图）'));
+    assert.ok(exportHtml.includes('国漫分页 PNG'));
+    assert.ok(exportHtml.includes('日漫分页 PNG'));
+    assert.ok(exportHtml.includes('下载 JSON 草稿备份'));
+    assert.ok(exportHtml.includes('不调用 AI 生成接口'));
   } finally { await server.close(); }
 });
