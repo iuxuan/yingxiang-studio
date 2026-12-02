@@ -349,7 +349,7 @@
 .dialog-title { display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:16px; margin-bottom:18px; border-bottom:1px solid #e0e5ed; }
 .dialog-title h2 { font-size:20px; font-weight:600; }
 .workbench-dialog > p { color:#7e8999; font-size:16px; line-height:1.9; }
-.dialog-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:25px; }
+.dialog-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; margin-top:25px; }
 .project-statistics { display:grid; grid-template-columns:repeat(3,1fr); margin:23px 0; border:1px solid #dfe5ee; border-radius:5px; background:#f9fbfe; }
 .project-statistics > div { padding:18px; display:flex; align-items:center; flex-direction:column; border-right:1px solid #dfe5ee; }
 .project-statistics > div:last-child { border:0; }
@@ -626,11 +626,19 @@
 .account-projects { margin-top:28px; padding-top:24px; border-top:1px solid #dce3ec; }
 .account-projects h3 { font-size:19px; }
 .account-projects .mini-section-heading > button { font-size:14px; color:#cf4c0a; }
-.account-project-row { display:flex; align-items:center; gap:13px; width:100%; padding:15px 12px; margin-top:10px; border:1px solid #dce3ec; border-radius:6px; text-align:left; }
+.account-project-item { display:flex; align-items:stretch; gap:8px; margin-top:10px; }
+.account-project-row { display:flex; align-items:center; gap:13px; flex:1; min-width:0; padding:15px 12px; border:1px solid #dce3ec; border-radius:6px; text-align:left; }
 .account-project-row:hover,.account-project-row[aria-current=true] { background:#fff5ec; border-color:#ffab7a; }
 .account-project-row > span { flex:1; min-width:0; }
 .account-project-row strong { display:block; font-size:16px; overflow-wrap:anywhere; }
 .account-project-row small { display:block; font-size:13px; color:#6a7687; margin-top:5px; }
+.account-project-delete { padding:0 12px; border:1px solid #e6c6c1; border-radius:6px; background:#fff7f6; color:#9d2a1d; font-size:13px; font-weight:600; flex-shrink:0; }
+.account-project-delete:hover:not(:disabled) { background:#fbe9e6; border-color:#d89c92; }
+.account-project-delete:disabled { opacity:.5; cursor:not-allowed; }
+.backup-import-trigger { position:relative; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+.backup-import-trigger.disabled { opacity:.5; pointer-events:none; }
+.backup-import-trigger input { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+.backup-import-trigger:focus-within { outline:2px solid #e97430; outline-offset:2px; }
 .project-connection { background:#fff5ec; padding:10px 20px; font-size:15px; display:flex; gap:16px; }
 .project-connection button { text-decoration:underline; }
 .workbench-statusbar > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

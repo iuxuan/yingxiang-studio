@@ -8,6 +8,10 @@ export function createProjectState(client: ProjectClient) {
   let disposed = false;
   let pendingCreate: ComicDraft | null = null;
   function dispose() { disposed = true; }
+  function upsertSummary(saved: ComicDraft) {
+    const item = { id: saved.id, title: saved.title, version: saved.version, updatedAt: saved.updatedAt };
+    state.projects = [item, ...state.projects.filter(p => p.id !== saved.id)];
+  }
   async function list(more = false) {
     const page = await client.list(more ? state.nextCursor : '');
     if (disposed) return;
@@ -39,8 +43,7 @@ export function createProjectState(client: ProjectClient) {
         const saved = await client.save(snapshot, creating);
         if (!disposed) {
           state.id = saved.id; state.version = saved.version; state.conflict = false; pendingCreate = null;
-          const item = { id: saved.id, title: saved.title, version: saved.version, updatedAt: saved.updatedAt };
-          state.projects = [item, ...state.projects.filter(p => p.id !== saved.id)];
+          upsertSummary(saved);
         }
         return { saved, snapshot };
       } catch (error) {
@@ -50,6 +53,62 @@ export function createProjectState(client: ProjectClient) {
       }
     });
   }
+  async function exportBackup(id: string) {
+    return run(async () => client.exportBackup(id));
+  }
+  async function importBackup(file: File) {
+    return run(async () => {
+      const result = await client.importBackup(file);
+      if (!disposed) {
+        state.id = result.project.id;
+        state.version = result.project.version;
+        state.conflict = false;
+        pendingCreate = null;
+        upsertSummary(result.project);
+      }
+      return result;
+    });
+  }
+  async function removeProject(id: string) {
+    return run(async () => {
+      const report = await client.deleteProject(id);
+      if (!disposed) {
+        state.projects = state.projects.filter(item => item.id !== id);
+        if (state.id === id) {
+          state.id = '';
+          state.version = 0;
+          state.conflict = false;
+          pendingCreate = null;
+        }
+      }
+      return report;
+    });
+  }
+  async function deleteCharacterReferences(projectId: string, characterId: string) {
+    return run(async () => {
+      const report = await client.deleteCharacterReferences(projectId, characterId);
+      if (!disposed && state.id === report.project.id) {
+        state.version = report.project.version;
+        state.conflict = false;
+        upsertSummary(report.project);
+      }
+      return report;
+    });
+  }
+  async function deleteAnchor(projectId: string, anchorId: string) {
+    return run(async () => {
+      const report = await client.deleteAnchor(projectId, anchorId);
+      if (!disposed && state.id === report.project.id) {
+        state.version = report.project.version;
+        state.conflict = false;
+        upsertSummary(report.project);
+      }
+      return report;
+    });
+  }
   function reset() { state.id = ''; state.version = 0; state.conflict = false; state.error = ''; pendingCreate = null; }
-  return { state, refresh, load, save, reset, dispose };
+  return {
+    state, refresh, load, save, exportBackup, importBackup, removeProject,
+    deleteCharacterReferences, deleteAnchor, reset, dispose,
+  };
 }

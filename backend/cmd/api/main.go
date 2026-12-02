@@ -62,11 +62,13 @@ func main() {
 		log.Fatal("cannot initialize account service")
 	}
 	router := handler.Router()
-	projects := project.Store{Pool: pool, ReferenceRoot: "../output/character-references"}
+	referenceRoot := "../output/character-references"
+	panelImageRoot := "../output/panel-images"
+	projects := project.Store{Pool: pool, ReferenceRoot: referenceRoot, PanelImageRoot: panelImageRoot}
 	project.Register(router, handler, projects)
 	planning.Register(router, handler, strings.TrimSpace(os.Getenv("ARK_STORYBOARD_MODEL")), strings.TrimSpace(os.Getenv("ARK_API_KEY")))
 
-	renderer := generation.NewRenderer(projects, os.Getenv("PANEL_GENERATION_MODE"), "../output/panel-images", "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
+	renderer := generation.NewRenderer(projects, os.Getenv("PANEL_GENERATION_MODE"), panelImageRoot, "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
 	jobStore := jobs.Store{
 		Pool:   pool,
 		Policy: jobs.PolicyFromEnv(renderer.AvailableMode()),
@@ -107,6 +109,36 @@ func main() {
 	generation.RegisterWithOptions(router, handler, projects, renderer, dispatcher.Backend())
 	jobs.RegisterWithRateLimiter(router, handler, jobStore, renderer, dispatcher, rateLimiter)
 
+	// Deployment readiness probe: verifies live PG pool, schema, queue backend, and writable asset roots.
+	router.GET("/api/readyz", func(c *gin.Context) {
+		probeCtx, probeCancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+		defer probeCancel()
+		var ok bool
+		pgErr := pool.QueryRow(probeCtx, `
+			SELECT to_regclass('comic_project') IS NOT NULL
+			   AND to_regclass('generation_job') IS NOT NULL`).Scan(&ok)
+		storageErr := ensureWritableDir(referenceRoot)
+		if storageErr == nil {
+			storageErr = ensureWritableDir(panelImageRoot)
+		}
+		if pgErr != nil || !ok || storageErr != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"status":   "not_ready",
+				"postgres": statusWord(pgErr == nil && ok),
+				"storage":  statusWord(storageErr == nil),
+				"queue":    dispatcher.Backend(),
+			})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"status":   "ready",
+			"postgres": "ok",
+			"storage":  "ok",
+			"queue":    dispatcher.Backend(),
+			"mode":     renderer.AvailableMode(),
+		})
+	})
+
 	server := &http.Server{Addr: "127.0.0.1:8081", Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 135 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
@@ -134,4 +166,24 @@ func main() {
 			cancel()
 		}
 	}
+}
+
+func ensureWritableDir(dir string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	probe, err := os.CreateTemp(dir, ".readyz-*")
+	if err != nil {
+		return err
+	}
+	name := probe.Name()
+	_ = probe.Close()
+	return os.Remove(name)
+}
+
+func statusWord(ok bool) string {
+	if ok {
+		return "ok"
+	}
+	return "error"
 }

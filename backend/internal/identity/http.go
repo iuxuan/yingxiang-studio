@@ -74,7 +74,11 @@ func (h *Handler) Router() *gin.Engine {
 				timeout = 125 * time.Second
 			case "/api/storyboard-plans":
 				timeout = 50 * time.Second
+			case "/api/projects/import":
+				timeout = 45 * time.Second
 			}
+		} else if c.Request.Method == http.MethodGet && c.FullPath() == "/api/projects/:id/backup" {
+			timeout = 45 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 		defer cancel()

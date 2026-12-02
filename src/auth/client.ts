@@ -63,6 +63,27 @@ export function createAuthClient(fetcher: typeof fetch = fetch) {
     if (!response.ok) throw Object.assign(new Error(value?.error || '项目服务暂不可用，当前修改仍保留。'), { status: response.status });
     return value;
   }
-  return { state, refresh, authenticate, api };
+  async function download(path: string, accountID: string, timeoutMs = 45000): Promise<{ blob: Blob; filename: string }> {
+    if (state.user?.id !== accountID || state.busy) throw new Error('账号状态已变化，请先完成登录操作。');
+    let response: Response;
+    try {
+      response = await fetcher(path, {
+        method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs),
+        headers: { 'X-Account-ID': accountID },
+      });
+    } catch {
+      throw new Error('备份服务连接失败，请确认本地服务已启动后重试。');
+    }
+    if (state.user?.id !== accountID) throw new Error('账号已切换，旧下载结果未应用。');
+    if (!response.ok) {
+      const value = await response.json().catch(() => null);
+      throw Object.assign(new Error(value?.error || '备份导出失败，请稍后重试。'), { status: response.status });
+    }
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+    const match = disposition.match(/filename="([^"]+)"/i);
+    const filename = match?.[1] || 'yingxiang-backup.zip';
+    return { blob: await response.blob(), filename };
+  }
+  return { state, refresh, authenticate, api, download };
 }
 export type AuthClient = ReturnType<typeof createAuthClient>;

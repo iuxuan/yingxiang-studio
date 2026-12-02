@@ -142,13 +142,91 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
     message.value = '旧本地稿已载入为新项目，点击保存后才会写入账号。';
   }
   if (remote) { storageWarning.value = ''; void initializeProjects(); }
-  function download(text: string, filename: string) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  function download(text: string, filename: string) {
+    downloadBlob(new Blob([text], { type: 'application/json' }), filename);
+  }
   function exportDraft() { download(JSON.stringify(draft.value, null, 2), `映想漫画-草稿-${draft.value.id}.json`); message.value = '已下载 JSON 草稿备份，包含当前设定与分镜文字。'; }
   function exportOriginal() { if (baseline !== null) { download(baseline, '映想漫画-原始草稿记录.json'); message.value = '原记录已原样下载，未被覆盖。'; } }
+  async function exportBackupZip() {
+    if (!remote || remote.state.busy) return;
+    if (!remote.state.id || remote.state.id !== draft.value.id) {
+      storageWarning.value = '请先保存漫画项目，再下载含图片资产的完整备份包。';
+      return;
+    }
+    storageWarning.value = '';
+    const result = await remote.exportBackup(remote.state.id);
+    if (!result) return;
+    downloadBlob(result.blob, result.filename);
+    message.value = '已下载完整项目备份包（含草稿、角色版本、参考图、分镜图片与 SHA-256 清单）。';
+  }
+  async function importBackupZip(file: File) {
+    if (!remote || remote.state.busy) return false;
+    if (!file.name.toLowerCase().endsWith('.zip') && file.type && !file.type.includes('zip')) {
+      storageWarning.value = '请选择由映想漫画导出的 .zip 完整备份包。';
+      return false;
+    }
+    if (file.size > 64 * 1024 * 1024) {
+      storageWarning.value = '项目备份包不能超过 64 MiB。';
+      return false;
+    }
+    if (unsavedEdits.value && !window.confirm('导入备份包会打开新导入的项目并关闭当前未保存的修改。确认继续？')) return false;
+    storageWarning.value = '';
+    const result = await remote.importBackup(file);
+    if (!result) return false;
+    remote.state.initialized = true;
+    draft.value = prepare(result.project);
+    dirty.value = false;
+    touched.value = false;
+    resetSelection();
+    message.value = `已导入完整备份包为新项目《${result.project.title}》（恢复 ${result.importedAssets} 个图片资源）。`;
+    return true;
+  }
+  async function deleteSavedProject(id: string, title: string) {
+    if (!remote || remote.state.busy) return false;
+    if (!window.confirm(`确认删除《${title || '未命名漫画'}》？将从当前账号的数据库与本机磁盘永久删除项目、角色参考照、场景道具图及未复用的分镜图片，无法撤销。`)) return false;
+    const wasCurrent = remote.state.id === id;
+    storageWarning.value = '';
+    const report = await remote.removeProject(id);
+    if (!report) return false;
+    if (wasCurrent) {
+      if (remote.state.projects.length > 0) {
+        await openProject(remote.state.projects[0]!.id, true);
+      } else {
+        remote.reset();
+        draft.value = prepare(createCampusSampleDraft());
+        dirty.value = true;
+        touched.value = false;
+        resetSelection();
+      }
+    }
+    message.value = `已删除项目（清理 ${report.removedReferenceFiles} 个参考文件、${report.removedPanelImages} 张分镜图）。`;
+    return true;
+  }
+  async function deleteCharacterReferences(characterId: string) {
+    if (!remote || remote.state.busy || remote.state.id !== draft.value.id) return null;
+    const report = await remote.deleteCharacterReferences(draft.value.id, characterId);
+    if (!report) return null;
+    draft.value = prepare(report.project);
+    dirty.value = false;
+    touched.value = false;
+    message.value = report.note;
+    return report;
+  }
+  async function deleteAnchor(anchorId: string) {
+    if (!remote || remote.state.busy || remote.state.id !== draft.value.id) return null;
+    const report = await remote.deleteAnchor(draft.value.id, anchorId);
+    if (!report) return null;
+    draft.value = prepare(report.project);
+    dirty.value = false;
+    touched.value = false;
+    message.value = report.note;
+    return report;
+  }
   function selectPanel(id: string) { selectedId.value = id; navigate('storyboard'); }
   function selectCharacter(id: string) { characterId.value = id; navigate('characters'); }
   function changeFormat() { draft.value.direction = draft.value.format === 'VERTICAL_STRIP' ? 'TOP_TO_BOTTOM' : 'LEFT_TO_RIGHT'; }
@@ -174,5 +252,6 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   onBeforeUnmount(() => { remote?.dispose(); window.removeEventListener('hashchange', syncRoute); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keySave); });
   return { projects, saving, saveLabel, error, hasLocalDraft, importLocalDraft, openProject, refreshProjects: (more = false) => remote?.state.initialized ? remote.refresh(more) : initializeProjects(), draft, dirty, unsavedEdits, storageWarning, message, selectedId, selected, selectedIndex, characterId, characterIndex, character, warnings,
     modal, pending, step, current, currentIndex, navigate, save, ask, confirmAction, exportDraft, exportOriginal,
+    exportBackupZip, importBackupZip, deleteSavedProject, deleteCharacterReferences, deleteAnchor,
     selectPanel, selectCharacter, changeFormat, reorder, toggleCast, speakerName };
 }

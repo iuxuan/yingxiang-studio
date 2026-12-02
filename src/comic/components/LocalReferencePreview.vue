@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
+import { useProjectActions } from '../../projects/context.ts';
 import { activeCharacterVersion, characterReferenceURL, isUUID, referenceViews, type Character, type CharacterVersion, type ComicDraft, type ReferenceView } from '../draft.ts';
 import { campusAssets, zhixiaViewCrops } from '../campusSample.ts';
 
 const props = defineProps<{ character: Character; projectId: string; projectSaved: boolean; campusLead?: ComicDraft['samplePreset'] }>();
 const auth = useAuth();
+const projectActions = useProjectActions();
 const upload = ref<File>();
 const turnaroundUpload = ref<File>();
 const turnaroundPreview = ref('');
@@ -174,6 +176,27 @@ function selectVersion(event: Event) {
   else delete props.character.activeVersionId;
   message.value = '已切换生成使用的角色版本，请保存项目。';
 }
+
+async function deleteAllReferences() {
+  if (!auth.state.user || !props.projectSaved || !props.character.versions?.length || busy.value || !projectActions) return;
+  if (!window.confirm(`确认删除「${props.character.name || '当前角色'}」的所有已上传参考照与版本历史？将同步从本机磁盘永久删除，已生成的漫画分镜保持不变。`)) return;
+  busy.value = true;
+  error.value = '';
+  message.value = '';
+  try {
+    const report = await projectActions.deleteCharacterReferences(props.character.id);
+    if (!report) {
+      error.value = '参考照未能删除，请确认项目已保存后重试。';
+      return;
+    }
+    remove();
+    message.value = `${report.note}（清理 ${report.removedFiles} 个文件）`;
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '参考照删除失败，请重试。';
+  } finally {
+    busy.value = false;
+  }
+}
 </script>
 
 <template>
@@ -224,9 +247,10 @@ function selectVersion(event: Event) {
       <figcaption>{{ filename }}</figcaption>
     </figure>
     <div class="reference-actions">
-      <button v-if="preview || turnaroundPreview || hasViewUploads" class="wb-button" :disabled="busy" @click="remove">移除待确认图片</button>
-      <button v-if="auth.state.user" class="wb-button primary" :disabled="!canConfirm" @click="confirmVersion()">{{ busy ? '正在确认…' : '确认角色版本' }}</button>
-      <button v-if="campusLead && auth.state.user && (!currentVersion?.turnaroundImageId || campusLead === 'campus-club-3d' && !currentVersion?.frontImageId)" class="wb-button" :disabled="!canSave" @click="confirmVersion(true)">{{ campusLead === 'campus-club-3d' ? '采用沈知夏的分视角锚定' : '采用沈知夏的样例锚定' }}</button>
+      <button v-if="preview || turnaroundPreview || hasViewUploads" type="button" class="wb-button" :disabled="busy" @click="remove">移除待确认图片</button>
+      <button v-if="auth.state.user" type="button" class="wb-button primary" :disabled="!canConfirm" @click="confirmVersion()">{{ busy ? '正在确认…' : '确认角色版本' }}</button>
+      <button v-if="campusLead && auth.state.user && (!currentVersion?.turnaroundImageId || campusLead === 'campus-club-3d' && !currentVersion?.frontImageId)" type="button" class="wb-button" :disabled="!canSave" @click="confirmVersion(true)">{{ campusLead === 'campus-club-3d' ? '采用沈知夏的分视角锚定' : '采用沈知夏的样例锚定' }}</button>
+      <button v-if="auth.state.user && projectSaved && character.versions?.length && projectActions" type="button" class="wb-button reference-delete" :disabled="busy" @click="deleteAllReferences">删除角色参考照</button>
     </div>
     <p v-if="versionsFull">此角色已达到 12 个版本。</p>
     <p v-if="message" role="status">{{ message }}</p>
@@ -240,6 +264,8 @@ function selectVersion(event: Event) {
 .local-reference p[role="alert"] { color: #a83221; margin-top: 8px; }
 .reference-picker { display: grid; gap: 8px; margin-block: 8px; }
 .reference-actions { display:flex; flex-wrap:wrap; gap:8px; margin-block:10px; }
+.reference-delete { border-color: #e6c6c1; background: #fff7f6; color: #9d2a1d; }
+.reference-delete:hover:not(:disabled) { background: #fbe9e6; border-color: #d89c92; }
 .reference-picker input { max-width: 100%; min-width: 0; }
 .local-reference figure { margin: 12px 0; }
 .local-reference img { max-width: 100%; max-height: 200px; object-fit: contain; }
