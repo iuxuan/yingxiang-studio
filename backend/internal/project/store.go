@@ -15,10 +15,13 @@ import (
 var ErrNotFound = errors.New("project not found")
 var ErrConflict = errors.New("revision conflict")
 var ErrCreateConflict = errors.New("creation request differs")
+var ErrProjectBusy = errors.New("project has active generation job")
+var ErrInvalidBackup = errors.New("invalid backup archive")
 
 type Store struct {
-	Pool          *pgxpool.Pool
-	ReferenceRoot string
+	Pool           *pgxpool.Pool
+	ReferenceRoot  string
+	PanelImageRoot string
 }
 type Summary struct {
 	ID        string    `json:"id"`

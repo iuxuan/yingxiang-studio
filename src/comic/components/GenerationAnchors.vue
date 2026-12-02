@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
+import { useProjectActions } from '../../projects/context.ts';
 import { generationAnchorURL, isUUID, type AnchorSelection, type ComicDraft, type GenerationAnchor, type Panel } from '../draft.ts';
 import { referenceViewFor } from '../panelPrompt.ts';
 
 const props = defineProps<{ draft: ComicDraft; panel: Panel }>();
 const auth = useAuth();
+const projectActions = useProjectActions();
 const busy = ref(false), error = ref(''), message = ref('');
 const kind = ref<'SCENE' | 'PROP'>('SCENE'), name = ref(''), description = ref('');
 const file = ref<File>();
@@ -76,6 +78,32 @@ async function confirm(useSample = false) {
   } catch (cause) { if (request === sequence) error.value = cause instanceof Error ? cause.message : '参考确认失败。'; }
   finally { busy.value = false; }
 }
+
+async function removeAnchor(anchor: GenerationAnchor) {
+  if (busy.value) return;
+  if (!window.confirm(`确认删除参考「${anchor.name}」？已保存的参考图将从本机磁盘删除，各分镜的选用状态也会清除（已生成画面保留）。`)) return;
+  error.value = '';
+  message.value = '';
+  if (auth.state.user && projectActions) {
+    busy.value = true;
+    try {
+      const report = await projectActions.deleteAnchor(anchor.id);
+      if (report) {
+        message.value = report.note;
+        return;
+      }
+    } finally {
+      busy.value = false;
+    }
+  }
+  props.draft.anchors = (props.draft.anchors ?? []).filter(item => item.id !== anchor.id);
+  props.draft.panels.forEach(item => {
+    if (item.anchorReferences?.length) {
+      item.anchorReferences = item.anchorReferences.filter(sel => sel.anchorId !== anchor.id);
+    }
+  });
+  message.value = '已从当前草稿移除该参考。';
+}
 </script>
 
 <template>
@@ -83,7 +111,10 @@ async function confirm(useSample = false) {
     <h3>场景与道具</h3>
     <p>同一场景和道具可以跨格复用。选择后保存作品，再生成当前格。</p>
     <div v-for="anchor in draft.anchors" :key="anchor.id" class="generation-anchor-card">
-      <label class="anchor-choice"><input type="checkbox" :checked="!!selected(anchor.id)" @change="toggle(anchor, ($event.target as HTMLInputElement).checked)"><strong>{{ anchor.name }}</strong><small>{{ anchor.kind === 'SCENE' ? '场景' : '道具' }}</small></label>
+      <div class="anchor-choice-row">
+        <label class="anchor-choice"><input type="checkbox" :checked="!!selected(anchor.id)" @change="toggle(anchor, ($event.target as HTMLInputElement).checked)"><strong>{{ anchor.name }}</strong><small>{{ anchor.kind === 'SCENE' ? '场景' : '道具' }}</small></label>
+        <button type="button" class="anchor-delete-btn" :disabled="busy" :aria-label="`删除参考 ${anchor.name}`" @click="removeAnchor(anchor)">删除</button>
+      </div>
       <div v-if="selected(anchor.id)" class="anchor-selection-details" :class="{ 'anchor-occluded': selected(anchor.id)?.visibility === 'OCCLUDED' }">
         <img v-if="auth.state.user && selected(anchor.id)?.visibility === 'VISIBLE'" :src="imageURL(anchor)" :alt="anchor.name + '的本格生成参考'">
         <p>{{ anchor.description }}</p>
@@ -110,7 +141,10 @@ async function confirm(useSample = false) {
 .generation-anchors h3 { margin:0 0 8px; font-size:16px; }
 .generation-anchors p { font-size:14px; line-height:1.65; margin:6px 0 10px; }
 .generation-anchor-card { padding:10px 0; border-top:1px solid #e3dcd2; }
-.generation-anchors .anchor-choice { display:flex; flex-direction:row; align-items:center; gap:8px; min-height:34px; font-size:14px; cursor:pointer; }
+.anchor-choice-row { display:flex; align-items:center; gap:8px; }
+.generation-anchors .anchor-choice { display:flex; flex:1; min-width:0; flex-direction:row; align-items:center; gap:8px; min-height:34px; font-size:14px; cursor:pointer; }
+.anchor-delete-btn { padding:4px 9px; border:1px solid #e6c6c1; border-radius:4px; background:#fff7f6; color:#9d2a1d; font-size:12px; font-weight:600; flex-shrink:0; }
+.anchor-delete-btn:hover:not(:disabled) { background:#fbe9e6; border-color:#d89c92; }
 .anchor-choice input { width:17px; height:17px; margin:0; flex-shrink:0; accent-color:#e97430; }
 .anchor-choice strong { flex:1; min-width:0; overflow-wrap:anywhere; }
 .anchor-choice small { color:#837666; font-size:12px; white-space:nowrap; }

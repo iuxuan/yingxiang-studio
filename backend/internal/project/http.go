@@ -13,6 +13,7 @@ import (
 
 func Register(r *gin.Engine, auth *identity.Handler, store Store) {
 	registerReferences(r, auth, store)
+	registerBackupAndDeletion(r, auth, store)
 	r.GET("/api/projects", auth.RequireUser(false), func(c *gin.Context) {
 		var cursor *Cursor
 		if raw := c.Query("cursor"); raw != "" {

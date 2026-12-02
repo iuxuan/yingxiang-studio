@@ -196,8 +196,13 @@ func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
 			c.Status(http.StatusNotFound)
 			return
 		}
+		path := store.anchorImagePath(identity.CurrentUser(c).ID, projectID, id)
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+			c.Status(http.StatusNotFound)
+			return
+		}
 		c.Header("Content-Type", "image/jpeg")
-		c.File(store.anchorImagePath(identity.CurrentUser(c).ID, projectID, id))
+		c.File(path)
 	})
 
 	r.GET("/api/character-references/:accountID/:projectID/:characterID/:id", auth.RequireUser(false), func(c *gin.Context) {
@@ -206,8 +211,13 @@ func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
 			c.Status(http.StatusNotFound)
 			return
 		}
+		path := store.referencePath(identity.CurrentUser(c).ID, projectID, characterID, id)
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+			c.Status(http.StatusNotFound)
+			return
+		}
 		c.Header("Content-Type", "image/jpeg")
-		c.File(store.referencePath(identity.CurrentUser(c).ID, projectID, characterID, id))
+		c.File(path)
 	})
 }
 
