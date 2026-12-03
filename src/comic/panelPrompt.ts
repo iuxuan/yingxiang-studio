@@ -33,6 +33,10 @@ export function buildPanelPrompt(draft: ComicDraft, panel: Panel) {
     ? '，3D 半写实二次元，保持参考图的立体五官、细致发丝、自然皮肤与衣料质感，柔和写实光影。保持成年人的自然身形与配饰'
     : draft.stylePreset === 'KR_COLOR_WEBTOON'
     ? '，二维韩式彩色条漫，线条细而清晰，杏仁眼和有层次的睫毛，头发以整块色面加高光表现，肤色与衣料用清晰色块及柔边阴影。按角色设定保留成人的自然身形和穿搭轮廓，含蓄的情绪用视线、姿态、嘴角和人物距离表现。保持服装完整并统一发型与配饰'
+    : draft.stylePreset === 'CN_COLOR_CLEARLINE'
+    ? '，二维国漫清线彩页，干净均匀的黑色勾线与明快温暖的赛璐珞平涂上色，柔和日光层次与清晰前后景空间感，人物五官清秀、神态生动自然。保持服装完整并统一发型与配饰'
+    : draft.stylePreset === 'JP_MONO_TONE'
+    ? '，传统日漫黑白页漫，纯黑白墨线与印刷网点纸质感，强对比涂黑与留白层次，严禁出现任何彩色或彩绘上色，通过排线、网点深浅和眼神传递情绪。保持服装完整并统一发型与配饰'
     : '';
   const shot = shotOptions.find(option => option.id === panel.shot)?.name;
   const castConstraint = cast.length === 1

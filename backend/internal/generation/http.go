@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,7 +26,11 @@ import (
 	"github.com/iuxuan/yingxiang-studio/backend/internal/project"
 )
 
-const maxImageBytes = 12 << 20
+const (
+	maxImageBytes              = 12 << 20
+	DefaultMaxLiveCallsPerBoot = 1
+	MaxAllowedLiveCallsPerBoot = 40
+)
 
 var (
 	ErrDisabled               = errors.New("单格生成未启用。请在本地 Go 服务配置生成模式。")
@@ -57,24 +62,59 @@ type RenderRequest struct {
 
 // Renderer executes mock or Volcengine Ark single-panel rendering and persists images atomically.
 type Renderer struct {
-	projects project.Store
-	mode     string
-	root     string
-	key      string
-	demo     image.Image
-	campus   image.Image
-	campus3D image.Image
+	projects     project.Store
+	mode         string
+	root         string
+	key          string
+	demo         image.Image
+	campus       image.Image
+	campus3D     image.Image
+	maxLiveCalls int
+	arkGenerate  func(ctx context.Context, key, prompt string, references []string) ([]byte, error)
 
-	mu            sync.Mutex
-	liveAttempted bool
+	mu        sync.Mutex
+	liveCount int
+}
+
+// MaxLiveCallsFromEnv parses ARK_MAX_LIVE_CALLS_PER_BOOT with a fail-safe default of 1
+// and a bounded safety ceiling of MaxAllowedLiveCallsPerBoot.
+func MaxLiveCallsFromEnv() int {
+	return parseMaxLiveCalls(os.Getenv("ARK_MAX_LIVE_CALLS_PER_BOOT"))
+}
+
+func parseMaxLiveCalls(raw string) int {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return DefaultMaxLiveCallsPerBoot
+	}
+	parsed, err := strconv.Atoi(trimmed)
+	if err != nil || parsed <= 0 {
+		return DefaultMaxLiveCallsPerBoot
+	}
+	if parsed > MaxAllowedLiveCallsPerBoot {
+		return MaxAllowedLiveCallsPerBoot
+	}
+	return parsed
 }
 
 func NewRenderer(projects project.Store, mode, root, atlas, key string) *Renderer {
+	return NewRendererWithLimit(projects, mode, root, atlas, key, DefaultMaxLiveCallsPerBoot)
+}
+
+func NewRendererWithLimit(projects project.Store, mode, root, atlas, key string, maxLiveCalls int) *Renderer {
+	if maxLiveCalls <= 0 {
+		maxLiveCalls = DefaultMaxLiveCallsPerBoot
+	}
+	if maxLiveCalls > MaxAllowedLiveCallsPerBoot {
+		maxLiveCalls = MaxAllowedLiveCallsPerBoot
+	}
 	r := &Renderer{
-		projects: projects,
-		mode:     mode,
-		root:     root,
-		key:      key,
+		projects:     projects,
+		mode:         mode,
+		root:         root,
+		key:          key,
+		maxLiveCalls: maxLiveCalls,
+		arkGenerate:  generate,
 	}
 	if mode == "mock" {
 		r.demo = loadAtlas(atlas)
@@ -82,6 +122,18 @@ func NewRenderer(projects project.Store, mode, root, atlas, key string) *Rendere
 		r.campus3D = loadAtlas(filepath.Join(filepath.Dir(atlas), "campus-club-3d-atlas.png"))
 	}
 	return r
+}
+
+// LiveCallBudget reports how many live Ark attempts have occurred in this process
+// and the configured per-boot safety cap.
+func (r *Renderer) LiveCallBudget() (used, limit int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	limit = r.maxLiveCalls
+	if limit <= 0 {
+		limit = DefaultMaxLiveCallsPerBoot
+	}
+	return r.liveCount, limit
 }
 
 func (r *Renderer) AvailableMode() string {
@@ -138,13 +190,21 @@ func (r *Renderer) RenderWithHooks(ctx context.Context, owner string, input Rend
 	var data []byte
 	if r.mode == "ark" {
 		r.mu.Lock()
-		if r.liveAttempted {
+		limit := r.maxLiveCalls
+		if limit <= 0 {
+			limit = DefaultMaxLiveCallsPerBoot
+		}
+		if r.liveCount >= limit {
 			r.mu.Unlock()
 			return nil, ErrQuotaExhausted
 		}
-		r.liveAttempted = true
+		r.liveCount++
 		r.mu.Unlock()
-		data, err = generate(ctx, r.key, input.Prompt, references)
+		fn := r.arkGenerate
+		if fn == nil {
+			fn = generate
+		}
+		data, err = fn(ctx, r.key, input.Prompt, references)
 	} else {
 		atlas := r.demo
 		if input.SamplePreset == "campus-club" {
