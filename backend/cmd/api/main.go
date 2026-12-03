@@ -68,10 +68,16 @@ func main() {
 	project.Register(router, handler, projects)
 	planning.Register(router, handler, strings.TrimSpace(os.Getenv("ARK_STORYBOARD_MODEL")), strings.TrimSpace(os.Getenv("ARK_API_KEY")))
 
-	renderer := generation.NewRenderer(projects, os.Getenv("PANEL_GENERATION_MODE"), panelImageRoot, "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")))
+	maxLiveCalls := generation.MaxLiveCallsFromEnv()
+	renderer := generation.NewRendererWithLimit(projects, os.Getenv("PANEL_GENERATION_MODE"), panelImageRoot, "../public/assets/comic/demo-atlas.png", strings.TrimSpace(os.Getenv("ARK_API_KEY")), maxLiveCalls)
+	policy := jobs.PolicyFromEnv(renderer.AvailableMode())
+	if renderer.AvailableMode() == "ark" {
+		log.Printf("generation: Ark live mode enabled (bootCap=%d, dailyLimit=%d, dailyBudgetFen=%d, ratePerMin=%d)",
+			maxLiveCalls, policy.DailyLimitPerUser, policy.DailyBudgetFen, policy.RateLimitPerMinute)
+	}
 	jobStore := jobs.Store{
 		Pool:   pool,
-		Policy: jobs.PolicyFromEnv(renderer.AvailableMode()),
+		Policy: policy,
 	}
 	if recovered, err := jobStore.RecoverInterruptedRunning(ctx); err != nil {
 		log.Printf("jobs: failed to recover interrupted running jobs: %v", err)
@@ -130,13 +136,19 @@ func main() {
 			})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{
+		payload := gin.H{
 			"status":   "ready",
 			"postgres": "ok",
 			"storage":  "ok",
 			"queue":    dispatcher.Backend(),
 			"mode":     renderer.AvailableMode(),
-		})
+		}
+		if renderer.AvailableMode() == "ark" {
+			used, limit := renderer.LiveCallBudget()
+			payload["arkBootUsed"] = used
+			payload["arkBootLimit"] = limit
+		}
+		c.JSON(http.StatusOK, payload)
 	})
 
 	server := &http.Server{Addr: "127.0.0.1:8081", Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 135 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192}

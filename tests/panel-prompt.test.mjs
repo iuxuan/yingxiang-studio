@@ -4,12 +4,31 @@ import { createCampusSampleDraft } from '../src/comic/campusSample.ts';
 import { bodyReferenceImage, buildPanelPrompt, panelReferences, referenceViewFor } from '../src/comic/panelPrompt.ts';
 import { isDraft, referenceViews } from '../src/comic/draft.ts';
 
-test('3D 与二维韩漫画风分别进入生成提示词', () => {
+test('四种画风预设各自注入独立渲染指令且互不串台', () => {
   const dimensional = createCampusSampleDraft();
   const illustrated = createCampusSampleDraft('campus-club');
-  assert.match(buildPanelPrompt(dimensional, dimensional.panels[5]), /3D 半写实二次元/);
-  assert.doesNotMatch(buildPanelPrompt(dimensional, dimensional.panels[5]), /二维韩式彩色条漫/);
-  assert.match(buildPanelPrompt(illustrated, illustrated.panels[5]), /二维韩式彩色条漫/);
+  const cnClearline = { ...createCampusSampleDraft('campus-club'), stylePreset: 'CN_COLOR_CLEARLINE' };
+  const jpMono = { ...createCampusSampleDraft('campus-club'), stylePreset: 'JP_MONO_TONE' };
+
+  const p3d = buildPanelPrompt(dimensional, dimensional.panels[5]);
+  const pKr = buildPanelPrompt(illustrated, illustrated.panels[5]);
+  const pCn = buildPanelPrompt(cnClearline, cnClearline.panels[5]);
+  const pJp = buildPanelPrompt(jpMono, jpMono.panels[5]);
+
+  assert.match(p3d, /3D 半写实二次元/);
+  assert.doesNotMatch(p3d, /二维韩式彩色条漫|二维国漫清线彩页|传统日漫黑白页漫/);
+
+  assert.match(pKr, /二维韩式彩色条漫/);
+  assert.doesNotMatch(pKr, /二维国漫清线彩页|传统日漫黑白页漫/);
+
+  assert.match(pCn, /二维国漫清线彩页/);
+  assert.match(pCn, /赛璐珞平涂/);
+  assert.doesNotMatch(pCn, /严禁出现任何彩色|二维韩式彩色条漫/);
+
+  assert.match(pJp, /传统日漫黑白页漫/);
+  assert.match(pJp, /纯黑白墨线与印刷网点纸质感/);
+  assert.match(pJp, /严禁出现任何彩色/);
+  assert.doesNotMatch(pJp, /赛璐珞平涂|二维韩式彩色条漫/);
 });
 
 test('同一角色版本换装时只替换本格服装描述', () => {
