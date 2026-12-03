@@ -707,6 +707,15 @@
 .export-result-meta strong { font-size: 0.875rem; color: #2b3442; overflow-wrap: anywhere; }
 .export-result-meta span { font-size: 0.8125rem; color: #677284; }
 .export-download-link { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; text-decoration: none; min-block-size: 36px; padding: 6px 12px; font-size: 0.875rem; }
+.export-pdf-summary { margin-top: 16px; padding: 14px; border: 1px solid #d9e0eb; border-radius: 6px; background: #fff; display: grid; gap: 12px; }
+.export-pdf-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.export-pdf-header > div { display: grid; gap: 4px; min-width: 0; }
+.export-pdf-header strong { font-size: 0.9375rem; color: #2b3442; overflow-wrap: anywhere; }
+.export-pdf-header span { font-size: 0.8125rem; color: #5b6677; }
+.export-pdf-thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.export-pdf-thumbs li { display: grid; gap: 6px; padding: 6px; border: 1px solid #e2e7f0; border-radius: 5px; background: #faf9f6; }
+.export-pdf-thumbs img { display: block; width: 100%; height: 136px; object-fit: contain; background: #fff; border-radius: 3px; }
+.export-pdf-thumbs span { font-size: 11px; color: #677284; text-align: center; }
 @media (max-width: 640px) {
   .export-result-card { grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
   .export-result-thumb { width: 76px; }

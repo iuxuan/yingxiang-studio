@@ -9,6 +9,12 @@ import {
   triggerPngDownload,
   type ExportedPngPage,
 } from '../exportPng.ts';
+import {
+  renderComicPdfExport,
+  revokeExportedPdf,
+  triggerPdfDownload,
+  type ComicPdfExportResult,
+} from '../exportPdf.ts';
 import Icon from './WorkbenchIcon.vue';
 
 const props = defineProps<{ draft: ComicDraft }>();
@@ -17,10 +23,12 @@ const auth = useAuth();
 const uid = useId();
 const dialog = ref<HTMLDialogElement | null>(null);
 const selectedPreset = ref<ReadingPreset>(currentReadingPreset(props.draft));
-const busy = ref(false);
+const busyKind = ref<'png' | 'pdf' | null>(null);
+const busy = computed(() => busyKind.value !== null);
 const error = ref('');
 const statusText = ref('');
 const pages = ref<ExportedPngPage[]>([]);
+const pdfResult = ref<ComicPdfExportResult | null>(null);
 const fallbackCount = ref(0);
 const missingImageCount = ref(0);
 let requestToken = 0;
@@ -39,17 +47,17 @@ const exportOptions = computed(() => [
   {
     id: 'KR_STRIP' as ReadingPreset,
     name: '长条 PNG（整话单图）',
-    note: '韩漫纵向条漫排版，适合手机连续阅读与直接分享。',
+    note: '韩漫纵向条漫排版，适合手机连续阅读与直接分享，也支持导出单页长条 PDF。',
   },
   {
     id: 'CN_PAGE' as ReadingPreset,
     name: `国漫分页 PNG（左 → 右 · ${pageCount.value} 页）`,
-    note: '与国漫彩页阅读预览一致的按页网格与文字位置。',
+    note: '与国漫彩页阅读预览一致的按页网格，支持逐页 PNG 或左→右装订多页 PDF。',
   },
   {
     id: 'JP_PAGE' as ReadingPreset,
     name: `日漫分页 PNG（右 → 左 · ${pageCount.value} 页）`,
-    note: '与日漫页漫阅读预览一致的右→左格序与边框。',
+    note: '与日漫页漫阅读预览一致的右→左格序，支持逐页 PNG 或右→左（R2L）装订多页 PDF。',
   },
 ]);
 
@@ -58,6 +66,10 @@ function clearResults() {
   if (pages.value.length) {
     revokeExportedPages(pages.value);
     pages.value = [];
+  }
+  if (pdfResult.value) {
+    revokeExportedPdf(pdfResult.value);
+    pdfResult.value = null;
   }
   error.value = '';
   statusText.value = '';
@@ -89,7 +101,7 @@ async function generateExport() {
   if (busy.value) return;
   clearResults();
   const current = ++requestToken;
-  busy.value = true;
+  busyKind.value = 'png';
   statusText.value = '正在按当前排版合成 PNG 图片…';
   try {
     const result = await renderComicPngExport(props.draft, selectedPreset.value, auth.state.user?.id);
@@ -112,7 +124,37 @@ async function generateExport() {
       statusText.value = '';
     }
   } finally {
-    if (current === requestToken) busy.value = false;
+    if (current === requestToken) busyKind.value = null;
+  }
+}
+
+async function generatePdfExport() {
+  if (busy.value) return;
+  clearResults();
+  const current = ++requestToken;
+  busyKind.value = 'pdf';
+  statusText.value = '正在按当前排版合订多页 PDF…';
+  try {
+    const result = await renderComicPdfExport(props.draft, selectedPreset.value, auth.state.user?.id);
+    if (current !== requestToken) {
+      revokeExportedPdf(result);
+      return;
+    }
+    pdfResult.value = result;
+    fallbackCount.value = result.fallbackCount;
+    missingImageCount.value = result.missingImageCount;
+    triggerPdfDownload(result);
+    const directionNote = result.preset === 'KR_STRIP'
+      ? '长条单页'
+      : result.rtl ? '右→左（R2L）装订' : '左→右（L2R）装订';
+    statusText.value = `已生成并开始下载 PDF（共 ${result.pageCount} 页 · ${directionNote} · ${formatBytes(result.size)}）。`;
+  } catch (reason) {
+    if (current === requestToken) {
+      error.value = reason instanceof Error ? reason.message : '导出 PDF 失败，请重试。';
+      statusText.value = '';
+    }
+  } finally {
+    if (current === requestToken) busyKind.value = null;
   }
 }
 
@@ -125,7 +167,7 @@ async function downloadAllPages() {
 }
 
 watch([selectedPreset, () => props.draft.id], () => {
-  if (pages.value.length || error.value) clearResults();
+  if (pages.value.length || pdfResult.value || error.value) clearResults();
 });
 
 onBeforeUnmount(clearResults);
@@ -141,21 +183,21 @@ defineExpose({ open, close });
     @close="handleDialogClose"
   >
     <div class="dialog-title">
-      <h2 :id="`${uid}-export-title`">导出漫画 PNG</h2>
+      <h2 :id="`${uid}-export-title`">导出漫画 PNG / PDF</h2>
       <button type="button" class="square-button" aria-label="关闭导出窗口" @click="close">
         <Icon name="close" />
       </button>
     </div>
 
     <p class="quiet-note export-disclosure">
-      按当前阅读排版与文字位置直接合成 PNG 图片，不调用 AI 生成接口。
+      按当前阅读排版与文字位置直接合成 PNG 图片或多页 PDF，不调用 AI 生成接口。
       <template v-if="hasSamples || hasUndrawn">
         当前作品含{{ hasSamples ? '内置样例或模拟图' : '' }}{{ hasSamples && hasUndrawn ? '及' : '' }}{{ hasUndrawn ? '待绘制占位格' : '' }}，导出将如实保留当前画面。
       </template>
     </p>
 
     <fieldset class="export-preset-group">
-      <legend>选择导出格式</legend>
+      <legend>选择导出排版</legend>
       <div class="export-preset-options">
         <label
           v-for="option in exportOptions"
@@ -183,7 +225,11 @@ defineExpose({ open, close });
     <div class="export-primary-actions">
       <button type="button" class="wb-button primary" :disabled="busy" @click="generateExport">
         <Icon name="upload" :size="16" />
-        {{ busy ? '正在合成 PNG…' : selectedPreset === 'KR_STRIP' ? '生成并下载长条 PNG' : '生成分页 PNG' }}
+        {{ busyKind === 'png' ? '正在合成 PNG…' : selectedPreset === 'KR_STRIP' ? '生成并下载长条 PNG' : '生成分页 PNG' }}
+      </button>
+      <button type="button" class="wb-button" :disabled="busy" @click="generatePdfExport">
+        <Icon name="book" :size="16" />
+        {{ busyKind === 'pdf' ? '正在合成 PDF…' : selectedPreset === 'KR_STRIP' ? '生成并下载长条 PDF' : '生成并下载分页 PDF' }}
       </button>
       <button
         v-if="pages.length > 1"
@@ -199,7 +245,7 @@ defineExpose({ open, close });
       </button>
     </div>
 
-    <p v-if="statusText" class="export-status" role="status">{{ statusText }}</p>
+    <p v-if="statusText" class="export-status" role="status" aria-live="polite">{{ statusText }}</p>
     <p v-if="error" class="account-error" role="alert">{{ error }}</p>
     <p v-if="fallbackCount > 0" class="export-note" role="status">
       其中 {{ fallbackCount }} 格画内文字超过画面高度三分之一，导出时已自动退到画外下方，不修改已保存的位置偏好。
@@ -207,6 +253,37 @@ defineExpose({ open, close });
     <p v-if="missingImageCount > 0" class="export-note" role="status">
       有 {{ missingImageCount }} 格图片未能读取，已按占位或样例补全。
     </p>
+
+    <section v-if="pdfResult" class="export-pdf-summary" aria-label="已生成的漫画 PDF 文件">
+      <div class="export-pdf-header">
+        <div>
+          <strong>{{ pdfResult.filename }}</strong>
+          <span>
+            共 {{ pdfResult.pageCount }} 页 · {{ formatBytes(pdfResult.size) }} ·
+            {{ pdfResult.preset === 'KR_STRIP' ? '长条单页' : pdfResult.rtl ? '日漫右→左装订（R2L）' : '国漫左→右装订（L2R）' }}
+          </span>
+        </div>
+        <a
+          class="wb-button primary export-download-link"
+          :href="pdfResult.url"
+          :download="pdfResult.filename"
+          :aria-label="`下载 ${pdfResult.filename}`"
+        >
+          重新下载 PDF
+        </a>
+      </div>
+      <ol class="export-pdf-thumbs" aria-label="PDF 页面缩略顺序">
+        <li v-for="preview in pdfResult.previews" :key="preview.id">
+          <img
+            :src="preview.url"
+            :alt="`${draft.title || '未命名漫画'} PDF 第 ${preview.pageNumber} 页`"
+            :width="preview.logicalWidth"
+            :height="preview.logicalHeight"
+          >
+          <span>第 {{ String(preview.pageNumber).padStart(2, '0') }} 页 · {{ preview.width }}×{{ preview.height }}</span>
+        </li>
+      </ol>
+    </section>
 
     <ul v-if="pages.length" class="export-result-list" aria-label="已生成的漫画 PNG 文件">
       <li v-for="page in pages" :key="page.id" class="export-result-card">

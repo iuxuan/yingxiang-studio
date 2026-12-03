@@ -396,13 +396,22 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-export async function renderComicPngExport(
+export interface RenderedComicCanvas {
+  doc: ExportDocumentLayout;
+  canvas: HTMLCanvasElement;
+}
+
+export async function renderComicCanvases(
   draft: ComicDraft,
   preset: ExportPreset,
   accountId?: string,
-): Promise<ComicPngExportResult> {
+): Promise<{
+  items: RenderedComicCanvas[];
+  fallbackCount: number;
+  missingImageCount: number;
+}> {
   if (typeof document === 'undefined') {
-    throw new Error('仅支持在浏览器环境中导出 PNG 图片。');
+    throw new Error('仅支持在浏览器环境中导出漫画成品。');
   }
   if (document.fonts?.ready) {
     await document.fonts.ready;
@@ -424,11 +433,29 @@ export async function renderComicPngExport(
       ? [layoutStripDocument(draft, ratios, measureText)]
       : layoutPagedDocuments(draft, preset, ratios, measureText);
 
+  const items: RenderedComicCanvas[] = docs.map(doc => {
+    const canvas = document.createElement('canvas');
+    paintDocument(canvas, doc, artworks);
+    return { doc, canvas };
+  });
+
+  return {
+    items,
+    fallbackCount: docs.reduce((sum, doc) => sum + doc.fallbackCount, 0),
+    missingImageCount,
+  };
+}
+
+export async function renderComicPngExport(
+  draft: ComicDraft,
+  preset: ExportPreset,
+  accountId?: string,
+): Promise<ComicPngExportResult> {
+  const { items, fallbackCount, missingImageCount } = await renderComicCanvases(draft, preset, accountId);
+
   const pages: ExportedPngPage[] = [];
   try {
-    for (const doc of docs) {
-      const canvas = document.createElement('canvas');
-      paintDocument(canvas, doc, artworks);
+    for (const { doc, canvas } of items) {
       const blob = await canvasToPngBlob(canvas);
       const url = URL.createObjectURL(blob);
       pages.push({
@@ -455,7 +482,7 @@ export async function renderComicPngExport(
   return {
     preset,
     pages,
-    fallbackCount: docs.reduce((sum, doc) => sum + doc.fallbackCount, 0),
+    fallbackCount,
     missingImageCount,
   };
 }
