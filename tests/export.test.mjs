@@ -7,6 +7,7 @@ import {
   computeExportScale,
   estimateTextWidth,
   exportFilename,
+  exportPdfFilename,
   layoutExportPanel,
   layoutPagedDocuments,
   layoutStripDocument,
@@ -15,6 +16,12 @@ import {
   PAGE_MIN_HEIGHT,
   wrapTextLines,
 } from '../src/comic/exportLayout.ts';
+import {
+  buildPdfDocument,
+  computePdfPagePoints,
+  encodePdfUtf16Hex,
+  MAX_PDF_PAGE_POINTS,
+} from '../src/comic/exportPdf.ts';
 
 test('文本换行保留全部字符、换行与表情，不截断、不加省略号并安全折断超长英文', () => {
   const font = '400 17px sans-serif';
@@ -192,4 +199,60 @@ test('导出文件名清理非法路径字符并区分长条与分页版式', ()
   assert.equal(exportFilename({ title: '雨后/纸船:第1话?' }, 'KR_STRIP', 1, 1), '映想漫画-雨后-纸船-第1话--长条.png');
   assert.equal(exportFilename({ title: '雨后的纸船' }, 'CN_PAGE', 2, 4), '映想漫画-雨后的纸船-国漫第02页.png');
   assert.equal(exportFilename({ title: '   ' }, 'JP_PAGE', 1, 3), '映想漫画-未命名漫画-日漫第01页.png');
+  assert.equal(exportPdfFilename({ title: '雨后/纸船' }, 'KR_STRIP'), '映想漫画-雨后-纸船-长条.pdf');
+  assert.equal(exportPdfFilename({ title: '雨后的纸船' }, 'CN_PAGE'), '映想漫画-雨后的纸船-国漫分页.pdf');
+  assert.equal(exportPdfFilename({ title: '   ' }, 'JP_PAGE'), '映想漫画-未命名漫画-日漫分页.pdf');
+});
+
+test('多页 PDF 1.4 编码器生成合法 xref 偏移、UTF-16BE 中文标题、L2R/R2L 装订与页尺寸上限保护', () => {
+  const minimalJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+
+  // UTF-16BE title encoding
+  assert.equal(encodePdfUtf16Hex('漫画'), '<FEFF6F2B753B>');
+
+  // Point conversion & ISO 14400 pt page cap
+  assert.deepEqual(computePdfPagePoints(800, 1200), { width: 600, height: 900 });
+  const capped = computePdfPagePoints(760, 30000);
+  assert.ok(capped.height <= MAX_PDF_PAGE_POINTS);
+  assert.ok(capped.width > 0);
+
+  // Multi-page Japanese RTL PDF
+  const jpPdf = buildPdfDocument([
+    { jpegBytes: minimalJpeg, pixelWidth: 1560, pixelHeight: 2200, logicalWidth: 780, logicalHeight: 1100 },
+    { jpegBytes: minimalJpeg, pixelWidth: 1560, pixelHeight: 2600, logicalWidth: 780, logicalHeight: 1300 },
+  ], { title: '学姐，社团还招人吗？', rtl: true, createdAt: new Date('2026-12-03T05:00:00Z') });
+
+  const text = new TextDecoder('latin1').decode(jpPdf);
+  assert.ok(text.startsWith('%PDF-1.4\n'));
+  assert.ok(text.includes('/ViewerPreferences << /Direction /R2L >>'));
+  assert.ok(text.includes('/Count 2'));
+  assert.ok(text.includes('/MediaBox [0 0 585 825]'));
+  assert.ok(text.includes('/MediaBox [0 0 585 975]'));
+  assert.ok(text.includes('/Filter /DCTDecode'));
+  assert.ok(text.includes(encodePdfUtf16Hex('学姐，社团还招人吗？')));
+  assert.ok(text.endsWith('%%EOF\n'));
+
+  // Verify every single xref byte offset points directly to `<id> 0 obj`!
+  const xrefMatch = text.match(/startxref\n(\d+)\n%%EOF/);
+  assert.ok(xrefMatch);
+  const startXref = Number(xrefMatch[1]);
+  assert.equal(text.slice(startXref, startXref + 4), 'xref');
+  const entries = [...text.slice(startXref).matchAll(/^(\d{10}) 00000 n $/gm)];
+  assert.equal(entries.length, 9); // 3 base objs + 2 pages × 3 objs
+  entries.forEach((entry, idx) => {
+    const offset = Number(entry[1]);
+    assert.ok(text.slice(offset, offset + 12).startsWith(`${idx + 1} 0 obj\n`), `xref offset mismatch for obj ${idx + 1}`);
+  });
+
+  // Chinese L2R PDF
+  const cnPdf = buildPdfDocument([
+    { jpegBytes: minimalJpeg, pixelWidth: 1560, pixelHeight: 2200, logicalWidth: 780, logicalHeight: 1100 },
+  ], { title: '国漫测试', rtl: false });
+  assert.ok(new TextDecoder('latin1').decode(cnPdf).includes('/Direction /L2R'));
+
+  // Reject empty pages or non-JPEG payloads
+  assert.throws(() => buildPdfDocument([]), /至少需要一页/);
+  assert.throws(() => buildPdfDocument([
+    { jpegBytes: new Uint8Array([1, 2, 3, 4]), pixelWidth: 100, pixelHeight: 100, logicalWidth: 100, logicalHeight: 100 },
+  ]), /有效的 JPEG/);
 });

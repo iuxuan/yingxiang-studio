@@ -546,16 +546,29 @@ export function layoutPagedDocuments(
   });
 }
 
-export function exportFilename(draft: Pick<ComicDraft, 'title'>, preset: ExportPreset, pageNumber = 1, pageCount = 1): string {
-  const safeTitle = (draft.title.trim() || '未命名漫画')
+function sanitizeExportTitle(title: string): string {
+  return (title.trim() || '未命名漫画')
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 40) || '未命名漫画';
+}
+
+export function exportFilename(draft: Pick<ComicDraft, 'title'>, preset: ExportPreset, pageNumber = 1, pageCount = 1): string {
+  const safeTitle = sanitizeExportTitle(draft.title);
   if (preset === 'KR_STRIP') {
     return `映想漫画-${safeTitle}-长条.png`;
   }
   const modeLabel = preset === 'JP_PAGE' ? '日漫' : '国漫';
   const suffix = pageCount > 1 ? `第${String(pageNumber).padStart(2, '0')}页` : '整页';
   return `映想漫画-${safeTitle}-${modeLabel}${suffix}.png`;
+}
+
+export function exportPdfFilename(draft: Pick<ComicDraft, 'title'>, preset: ExportPreset): string {
+  const safeTitle = sanitizeExportTitle(draft.title);
+  if (preset === 'KR_STRIP') {
+    return `映想漫画-${safeTitle}-长条.pdf`;
+  }
+  const modeLabel = preset === 'JP_PAGE' ? '日漫分页' : '国漫分页';
+  return `映想漫画-${safeTitle}-${modeLabel}.pdf`;
 }

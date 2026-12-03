@@ -74,6 +74,7 @@ test('三种版式实际渲染 Vue 组件，默认画外下方、区分类型标
     exportApp.provide(authKey, { state: { user: null, busy: false } });
     const exportHtml = await renderToString(exportApp);
     assert.ok(exportHtml.includes('导出漫画 PNG'));
+    assert.ok(exportHtml.includes('PDF'));
     assert.ok(exportHtml.includes('长条 PNG（整话单图）'));
     assert.ok(exportHtml.includes('国漫分页 PNG'));
     assert.ok(exportHtml.includes('日漫分页 PNG'));
