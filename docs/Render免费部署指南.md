@@ -1,72 +1,73 @@
-# 映想漫画：Render 持久免费 / 超低成本公网部署指南
+# 映想漫画：Render 持久免费部署与持续迭代指南
 
-本方案采用 **单容器同域托管（Go API + Vue `dist/`）+ 永久免费外部 PostgreSQL + 永久免费对象存储 + 火山方舟日预算硬熔断**，在不购买付费服务器、付费 Redis 和付费磁盘的前提下实现**开放注册**且**休眠重启不丢图、账单严格封顶**。
+当前线上地址：<https://yingxiang-studio.onrender.com/>
+
+本方案采用 **单容器同域托管（Go API + Vue `dist/`）+ Neon 永久免费 PostgreSQL + Backblaze B2 / Cloudflare R2 永久免费 10GB 对象存储 + 火山方舟日预算硬熔断**，在不购买付费服务器、付费 Redis 和付费磁盘的前提下实现**休眠重启不丢图、默认关闭陌生人注册（个人/受控创作空间）、账单严格封顶**。
 
 ---
 
-## 1. 架构与成本构成
+## 1. 当前线上架构与成本构成
 
-| 组件 | 推荐服务 | 档位与持久化 | 月固定成本 |
+| 组件 | 当前服务 | 档位与持久化 | 月固定成本 |
 | --- | --- | --- | --- |
-| Web 服务（前端 SPA + Go API + 内置任务 Runner） | **Render Web Service**（Docker） | 免费档（512MB RAM / 0.1 CPU，15 分钟闲置休眠） | **¥0** |
-| 关系数据库（账号、会话、项目、任务与配额锁） | **Neon**（或 Supabase） | 永久免费档（0.5 GB PG 16/17，避免 Render PG 30 天过期） | **¥0** |
-| 图片持久化（角色参考照、场景道具锚定、分镜图） | **Cloudflare R2** | 永久免费档（10 GB 存储、百万级请求、**免出口流量费**） | **¥0** |
-| Redis | **不部署** | 自动启用内置 `LocalRunner` + PostgreSQL 事务锁限额 | **¥0** |
-| SMTP 邮件服务 | **不部署** | 纯用户名 + 密码开放注册，无邮箱依赖 | **¥0** |
-| AI 生图与分镜规划 | **火山方舟 Ark** | 按量付费（Seedream 5.0 Flash 约 ¥0.12/张），由 `JOB_DAILY_BUDGET_FEN` 每日硬封顶 | 按实际调用（默认每天封顶 **¥3.00**） |
+| Web 服务（前端 SPA + Go API + 内置任务 Runner） | **Render Web Service**（Docker） | 免费档（512MB RAM / 0.1 CPU，15 分钟闲置休眠，唤醒约 50s） | **¥0** |
+| 关系数据库（账号、会话、项目、任务与配额锁） | **Neon PostgreSQL** | 永久免费档（不存图片二进制，仅存结构化元数据，长期够用） | **¥0** |
+| 图片持久化（角色参考照、场景道具锚定、分镜图） | **Backblaze B2**（亦兼容 Cloudflare R2） | 前 10 GB 存储永久免费，S3 SigV4 协议直连 | **¥0** |
+| Redis / SMTP | **不部署** | 自动启用内置 `LocalRunner` + PostgreSQL 事务锁限额 | **¥0** |
+| AI 生图与分镜规划 | **火山方舟 Ark** | 按量付费（Seedream 5.0 Flash 约 ¥0.12/张），`REGISTRATION_ENABLED=false` 关闭公开注册 + `JOB_DAILY_BUDGET_FEN` 硬封顶 | 按实际调用付费 |
 
 ---
 
-## 2. 三步准备外部免费依赖
+## 2. S3 对象存储配置要点（Backblaze B2 / Cloudflare R2）
 
-### 2.1 创建 Neon 永久免费 PostgreSQL
-1. 登录 Neon 创建项目（建议区域选与 Render Web Service 相同的美西 `Oregon` 或新加坡 `Singapore`），数据库名可为 `yingxiang`（或默认 `neondb`）。
-2. 复制连接串（形如 `postgresql://user:pass@ep-xxx.aws.neon.tech/neondb?sslmode=require`）作为 `DATABASE_URL`。
-   - 后端启动时当 `AUTO_MIGRATE=true` 会自动通过嵌入式迁移器幂等建表，无需手工安装或运行 `goose`。
+后端使用零依赖标准 AWS Signature V4，支持任意 S3 兼容存储：
 
-### 2.2 创建 Cloudflare R2 免费存储桶
-1. 在 Cloudflare 控制台 → **R2 Object Storage** 创建私有存储桶（如 `yingxiang-assets`，无需开启公开访问，图片统一经 Go 后端鉴权读取）。
-2. 在 **Manage R2 API Tokens** 创建具有该桶 **Object Read & Write** 权限的 API 令牌，记录：
-   - `S3_ENDPOINT`：`https://<你的AccountID>.r2.cloudflarestorage.com`（注意末尾不要带桶名）
-   - `S3_BUCKET`：`yingxiang-assets`
-   - `S3_ACCESS_KEY_ID` 与 `S3_SECRET_ACCESS_KEY`
-
-### 2.3 准备火山方舟 API Key
-1. 在火山方舟控制台「开通管理」中确认已开通图像模型 `doubao-seedream-5-0-flash-260915` 与文本分镜模型 `doubao-seed-2-1-lite-260915`（或替换为你自己的接入点 ID `ep-...`）。
-2. 复制 API Key 作为 `ARK_API_KEY`（若只想免费演示流程，可将 `PANEL_GENERATION_MODE` 改为 `mock`，此时无需 `ARK_API_KEY`，费用为 0）。
+- **Backblaze B2**：
+  - `S3_ENDPOINT`：`https://s3.<region>.backblazeb2.com`（例如 `https://s3.us-west-004.backblazeb2.com`，末尾不要带桶名）
+  - `S3_REGION`：填桶所在的区域（如 `us-west-004`；即使留空或填 `auto`，后端也会从 `s3.<region>.backblazeb2.com` 自动识别）
+  - `S3_BUCKET`：私有桶名称
+  - `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`：该桶专属 Application Key 的 `keyID` 与 `applicationKey`
+- **Cloudflare R2**：
+  - `S3_ENDPOINT`：`https://<AccountID>.r2.cloudflarestorage.com`
+  - `S3_REGION`：`auto`
 
 ---
 
-## 3. 在 Render 一键部署
+## 3. 后续持续开发与上线迭代标准流程
 
-1. 将包含 `Dockerfile` 与 `render.yaml` 的分支合入 GitHub 仓库。
-2. 在 Render 控制台点击 **New → Blueprint**（或新建 Docker Web Service），连接仓库。
-3. 按提示填入 `render.yaml` 中标记为 `sync: false` 的私密环境变量：
-   - `DATABASE_URL`
-   - `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`
-   - `ARK_API_KEY`
-4. **域名与同源校验**：
-   - 使用 Render 默认分配的 `https://<service>.onrender.com` 时，后端会自动读取 Render 注入的 `RENDER_EXTERNAL_URL` 完成同源 CSRF 校验，`PUBLIC_ORIGIN` 留空即可。
-   - 若绑定了自定义域名（如 `https://comic.example.com`），请将 `PUBLIC_ORIGIN` 设为 `https://comic.example.com,https://<service>.onrender.com`。
-5. 部署完成后访问 `https://<你的域名>/api/readyz`，确认返回：
-   ```json
-   {
-     "status": "ready",
-     "env": "production",
-     "mode": "ark",
-     "postgres": "ok",
-     "queue": "local-fallback",
-     "storage": "ok",
-     "storageBackend": "s3",
-     "arkBootUsed": 0,
-     "arkBootLimit": 50
-   }
+由于 Render 已开启 `autoDeploy: true` 绑定 GitHub `main` 分支，日常迭代遵循 **「本地分支开发测试 → PR 跑通 CI → 合入 `main` 自动上线」**：
+
+1. **同步最新主干并拉新功能分支**
+   ```sh
+   git fetch origin main
+   git checkout -b feat/你的新功能 origin/main
    ```
+2. **本地开发与自测（零线上影响）**
+   - 启动本地开发数据库：`docker compose --env-file .env.local -f compose.dev.yaml up -d --wait`
+   - 启动后端（`mock` 模式不花钱）：`cd backend && set -a && source ../.env.local && set +a && AUTO_MIGRATE=true PANEL_GENERATION_MODE=mock go run ./cmd/api`
+   - 启动前端热更新：`npm run dev`（浏览器打开 `http://127.0.0.1:4173`）
+3. **如果有数据库表结构变更**
+   - 在 `backend/migrations/` 下按递增编号新增 `00005_xxx.sql`（包含 `-- +goose Up` 与 `-- +goose Down`），**不要修改已发布的 `00001`～`00004` 文件**，优先采用向后兼容的增量字段/新表。
+   - 线上容器启动时因 `AUTO_MIGRATE=true`，会自动对 Neon 数据库幂等执行新增编号的 SQL。
+4. **提交前跑一次本地门禁**
+   ```sh
+   npm run typecheck && npm run check && npm test && npm run build
+   cd backend && go vet ./... && go test -race ./...
+   ```
+5. **提 PR 合入 `main` 触发自动部署**
+   - 推送分支并在 GitHub 创建 PR → 等待 `Development checks`（前端 + Go）两项绿灯 → Squash Merge 合入 `main`。
+   - **合入 `main` 后 Render 会自动拉取最新代码构建 Docker 镜像并滚动替换线上实例**（约 2–3 分钟完成，无需手动去 Render 点部署）。
+   - 部署后访问 `https://yingxiang-studio.onrender.com/api/readyz` 看到 `"status": "ready"` 即代表新版本已生效。
+6. **环境变量变更原则**
+   - 私密密钥（`DATABASE_URL`、`S3_*`、`ARK_API_KEY`）在 `render.yaml` 中均标为 `sync: false`，只在 Render Dashboard 的 **Environment** 页面维护，绝不写进代码仓库。
+   - 非敏感开关（如 `REGISTRATION_ENABLED="false"`、`JOB_DAILY_BUDGET_FEN`）若在 Render Dashboard 调整过，记得同步更新仓库 `render.yaml`，防止将来 Blueprint 同步时覆盖回旧默认值。
 
 ---
 
-## 4. 开放注册下的防刷与运维开关
+## 4. 数据备份习惯
 
-- **每日总账单硬熔断**：`JOB_DAILY_BUDGET_FEN=300` 表示全站所有账号每天（UTC 日）合计最多消费 **300 分（¥3.00，约 25 张图）**，达到上限后新任务会在调火山方舟前被 PostgreSQL 事务锁直接以 `429 DAILY_BUDGET_EXCEEDED` 拦截，绝不超支。
-- **单用户配额**：`JOB_DAILY_LIMIT_PER_USER=8`（每人每天最多生成 8 张，恰好完成 1 篇 8 格作品）、`JOB_MAX_ACTIVE_PER_USER=1`（每人同时运行 1 格，避免单人占满队列）。
-- **紧急暂停注册**：若遇恶意批量注册，无需改代码，在 Render 环境变量将 `REGISTRATION_ENABLED` 设为 `false` 重启即可临时关闭新用户注册（已注册用户不受影响）。
+1. **作品级一键备份（最推荐）**：每完成或阶段性画好一篇漫画，在工作台点击 **「草稿备份 → 导出完整项目备份包 (.zip)」** 保存到本机，内含剧本 JSON、全部角色参考图、场景道具图与分镜图及 SHA-256 校验，随时可通过「导入备份」无损恢复。
+2. **数据库全量备份**：Neon 免费档时间点恢复（PITR）窗口为 6 小时，建议阶段性执行一次导出留档：
+   ```sh
+   pg_dump "$DATABASE_URL" --no-owner --no-acl -f "yingxiang-neon-$(date +%Y%m%d).sql"
+   ```

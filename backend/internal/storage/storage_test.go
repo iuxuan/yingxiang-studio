@@ -204,4 +204,14 @@ func TestS3StoreContractAndEnvGuard(t *testing.T) {
 	if _, err := FromEnv(t.TempDir(), t.TempDir()); err == nil {
 		t.Fatal("expected partial S3 configuration to fail fast")
 	}
+
+	if got := inferS3Region("https://s3.us-west-004.backblazeb2.com", ""); got != "us-west-004" {
+		t.Fatalf("inferS3Region Backblaze empty = %q, want us-west-004", got)
+	}
+	if got := inferS3Region("https://s3.eu-central-003.backblazeb2.com", "auto"); got != "eu-central-003" {
+		t.Fatalf("inferS3Region Backblaze auto = %q, want eu-central-003", got)
+	}
+	if got := inferS3Region("https://acct.r2.cloudflarestorage.com", ""); got != "auto" {
+		t.Fatalf("inferS3Region R2 = %q, want auto", got)
+	}
 }
