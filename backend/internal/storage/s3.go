@@ -69,14 +69,7 @@ func FromEnv(referenceRoot, panelImageRoot string) (BlobStore, error) {
 		return nil, fmt.Errorf("incomplete S3 configuration: S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY must all be set together")
 	}
 
-	region := strings.TrimSpace(os.Getenv("S3_REGION"))
-	if region == "" {
-		if strings.Contains(strings.ToLower(endpoint), ".r2.cloudflarestorage.com") {
-			region = "auto"
-		} else {
-			region = "us-east-1"
-		}
-	}
+	region := inferS3Region(endpoint, os.Getenv("S3_REGION"))
 
 	forcePathStyle := true
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("S3_FORCE_PATH_STYLE"))) {
@@ -107,10 +100,7 @@ func NewS3Store(cfg S3Config) (*S3Store, error) {
 	if strings.TrimSpace(cfg.AccessKeyID) == "" || strings.TrimSpace(cfg.SecretAccessKey) == "" {
 		return nil, fmt.Errorf("S3 credentials must not be empty")
 	}
-	region := strings.TrimSpace(cfg.Region)
-	if region == "" {
-		region = "auto"
-	}
+	region := inferS3Region(cfg.Endpoint, cfg.Region)
 	basePath := strings.TrimRight(parsed.Path, "/")
 	// Guard against users pasting https://<account>.r2.cloudflarestorage.com/<bucket> as S3_ENDPOINT.
 	if basePath == "/"+bucket {
@@ -427,6 +417,27 @@ func (s *S3Store) doRequest(ctx context.Context, method, objectKey string, query
 	))
 
 	return s.client.Do(req)
+}
+
+func inferS3Region(endpoint, configured string) string {
+	region := strings.TrimSpace(configured)
+	if parsed, err := url.Parse(strings.TrimSpace(endpoint)); err == nil {
+		host := strings.ToLower(parsed.Hostname())
+		// Backblaze B2 S3 endpoints follow s3.<region>.backblazeb2.com and require matching SigV4 region.
+		if strings.HasPrefix(host, "s3.") && strings.HasSuffix(host, ".backblazeb2.com") {
+			b2Region := strings.TrimSuffix(strings.TrimPrefix(host, "s3."), ".backblazeb2.com")
+			if b2Region != "" && (region == "" || strings.EqualFold(region, "auto")) {
+				return b2Region
+			}
+		}
+		if strings.HasSuffix(host, ".r2.cloudflarestorage.com") && region == "" {
+			return "auto"
+		}
+	}
+	if region == "" {
+		return "us-east-1"
+	}
+	return region
 }
 
 func hmacSHA256(key, data []byte) []byte {
