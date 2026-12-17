@@ -4,6 +4,7 @@ import { createProjectState } from '../projects/state.ts';
 import { createProjectClient } from '../projects/client.ts';
 import type { AuthClient } from '../auth/client.ts';
 import { accountDraftStorage, isDraft, loadDraft, movePanel, saveDraft, storyWarnings, type ComicDraft, type DraftStorage, type Panel, type Step } from './draft.ts';
+import { applyStudioLaunchSeed, consumeStudioLaunchSeed, isStudioHash, studioStepFromHash } from '../landing/handoff.ts';
 
 export const workflow = [
   { id: 'story' as Step, name: '构思与大纲', icon: 'note' },
@@ -36,10 +37,12 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   let active = true;
   const touched = ref(false);
   onActivated(() => { active = true; }); onDeactivated(() => { active = false; });
+  const launchSeed = consumeStudioLaunchSeed();
   const draft = ref(prepare(remote ? createCampusSampleDraft() : loaded.draft));
-  const dirty = ref(!!remote || loaded.status !== 'loaded');
+  const seededFromLanding = launchSeed ? applyStudioLaunchSeed(draft.value, launchSeed) : false;
+  const dirty = ref(!!remote || loaded.status !== 'loaded' || seededFromLanding);
   const storageWarning = ref(loaded.status === 'invalid' ? '原草稿格式无法识别，已打开临时样例。原记录未被覆盖。' : loaded.status === 'unavailable' ? '本地存储不可用。请下载草稿备份，以保留当前修改。' : '');
-  const message = ref('');
+  const message = ref(seededFromLanding ? '已带入首页构思与画风，编辑后点击保存即可保留作品。' : '');
   const selectedId = ref(draft.value.panels[0]!.id);
   const selected = computed(() => draft.value.panels.find(p => p.id === selectedId.value) ?? draft.value.panels[0]!);
   const selectedIndex = computed(() => draft.value.panels.findIndex(p => p.id === selected.value.id));
@@ -49,7 +52,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   const warnings = computed(() => storyWarnings(draft.value));
   const modal = ref<HTMLDialogElement | null>(null);
   const pending = ref<'reset' | 'replace' | 'reload'>('reset');
-  const readStep = (): Step => workflow.find(item => location.hash === `#comic/${item.id}`)?.id ?? 'characters';
+  const readStep = (): Step => studioStepFromHash(location.hash, launchSeed?.step ?? 'characters');
   const step = ref<Step>(readStep());
   const current = computed(() => workflow.find(item => item.id === step.value)!);
   const currentIndex = computed(() => workflow.findIndex(item => item.id === step.value));
@@ -59,7 +62,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   const error = computed(() => storageWarning.value || projects?.error || '');
   watch(draft, () => { dirty.value = true; touched.value = true; message.value = ''; }, { deep: true, flush: 'sync' });
   function navigate(next: Step) { step.value = next; location.hash = `comic/${next}`; }
-  function syncRoute() { step.value = readStep(); }
+  function syncRoute() { if (isStudioHash(location.hash)) step.value = readStep(); }
   async function save() {
     if (remote) {
       if (!remote.state.initialized || remote.state.busy) return;
@@ -126,7 +129,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
     if (!remote) return;
     const ok = await remote.refresh();
     if (!ok) return;
-    if (remote.state.projects.length && !await openProject(remote.state.projects[0]!.id, true)) return;
+    if (!seededFromLanding && remote.state.projects.length && !await openProject(remote.state.projects[0]!.id, true)) return;
     remote.state.initialized = true;
   }
   // Previous browser-only account drafts remain recoverable and require an explicit import.
