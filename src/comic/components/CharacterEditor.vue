@@ -40,6 +40,6 @@ function editTraits() { tab.value = 'appearance'; setTimeout(() => traitsInput.v
       <LocalReferencePreview v-show="tab === 'appearance'" :character="character" :project-id="draft.id" :project-saved="projectSaved" :campus-lead="campusLead" />
       <section class="reference-gallery"><div class="mini-section-heading"><h2><Icon name="layers" :size="16" />造型与姿态参考 <span>预设样例</span></h2><span>{{ referenceLabels.join(' · ') }}</span></div><div class="reference-tiles"><button v-for="n in 4" :key="n" :aria-label="`查看参考 ${n}`" @click="emit('reference', index * 4 + n - 1)"><AssetTile :preset="draft.samplePreset" :index="index * 4 + n - 1" :label="`角色样例参考 ${n}`" /><span>{{ referenceLabels[n - 1] }}</span></button></div></section>
     </div>
-    <footer class="character-editor-footer"><div><span class="spark-symbol">✦</span><strong>让角色走进故事</strong><small>设定确定后，到分镜里看看 TA 的每一个瞬间。</small></div><button class="wb-button primary" @click="emit('next')">查看分镜 <Icon name="arrow" :size="15" /></button></footer>
+    <footer class="character-editor-footer"><div><Icon name="sparkles" :size="18" class="spark-symbol" /><strong>让角色走进故事</strong><small>设定确定后，到分镜里看看 TA 的每一个瞬间。</small></div><button class="wb-button primary" @click="emit('next')">查看分镜 <Icon name="arrow" :size="15" /></button></footer>
   </section>
 </template>
