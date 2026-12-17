@@ -1,0 +1,16 @@
+.git
+.github
+.vscode
+.codegraph
+.openai
+.env*
+node_modules
+dist
+output
+docs/assets
+docs/screenshots
+docs/*.md
+scripts
+tests
+compose.dev.yaml
+*.md

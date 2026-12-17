@@ -246,3 +246,52 @@ func TestPostgresAuthenticationLifecycle(t *testing.T) {
 		}
 	})
 }
+
+func TestProductionOriginsSecureCookieAndRegistrationToggle(t *testing.T) {
+	pool := testPool(t)
+	h, err := NewHandler(PostgresStore{Pool: pool}, Options{
+		Origins:      []string{"https://yingxiang-studio.onrender.com", "https://comic.example.com"},
+		Cost:         bcrypt.MinCost,
+		SecureCookie: true,
+		Mode:         "production",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := h.Router()
+
+	health := invoke(router, http.MethodGet, "/api/health", "", "", "", nil)
+	requireStatus(t, health, http.StatusOK)
+	if !strings.Contains(health.Body.String(), `"production"`) {
+		t.Fatalf("expected production mode in /api/health, got %s", health.Body.String())
+	}
+
+	guest, guestCookie := parseSession(t, invoke(router, http.MethodGet, "/api/auth/session", "", "https://comic.example.com", "", nil))
+	if !guestCookie.Secure || !guestCookie.HttpOnly || guestCookie.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("expected Secure+HttpOnly+SameSiteStrict cookie in production, got %+v", guestCookie)
+	}
+
+	// Both configured origins are accepted; unlisted origins are blocked.
+	creds := `{"username":"render_user1","password":"test-password-long-enough"}`
+	requireStatus(t, invoke(router, http.MethodPost, "/api/auth/register", creds, "https://other.onrender.com", guest.CSRF, guestCookie), http.StatusForbidden)
+	_, authedCookie := parseSession(t, invoke(router, http.MethodPost, "/api/auth/register", creds, "https://comic.example.com", guest.CSRF, guestCookie))
+	if !authedCookie.Secure {
+		t.Fatal("expected rotated session cookie to preserve Secure=true")
+	}
+
+	// Emergency DisableRegistration switch blocks new signups while allowing existing login.
+	closedHandler, err := NewHandler(PostgresStore{Pool: pool}, Options{
+		Origins:             []string{"https://yingxiang-studio.onrender.com"},
+		Cost:                bcrypt.MinCost,
+		SecureCookie:        true,
+		Mode:                "production",
+		DisableRegistration: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closedRouter := closedHandler.Router()
+	g2, c2 := parseSession(t, invoke(closedRouter, http.MethodGet, "/api/auth/session", "", "https://yingxiang-studio.onrender.com", "", nil))
+	requireStatus(t, invoke(closedRouter, http.MethodPost, "/api/auth/register", `{"username":"render_user2","password":"test-password-long-enough"}`, "https://yingxiang-studio.onrender.com", g2.CSRF, c2), http.StatusForbidden)
+	requireStatus(t, invoke(closedRouter, http.MethodPost, "/api/auth/login", creds, "https://yingxiang-studio.onrender.com", g2.CSRF, c2), http.StatusOK)
+}

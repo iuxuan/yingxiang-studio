@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/identity"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/project"
+	"github.com/iuxuan/yingxiang-studio/backend/internal/storage"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -60,7 +61,7 @@ func TestUploadRequiresOwnedSavedPanelAndPreservesImage(t *testing.T) {
 		}
 		return project.Draft{ID: projectID, Panels: []project.Panel{{ID: panelID}}}, nil
 	}
-	router.POST("/api/panel-images/upload", handler.RequireUploadUser(), uploadPanelImage(getProject, root))
+	router.POST("/api/panel-images/upload", handler.RequireUploadUser(), uploadPanelImage(getProject, storage.NewLocalStore("", root)))
 	var pngData bytes.Buffer
 	if err = png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 32, 24))); err != nil {
 		t.Fatal(err)

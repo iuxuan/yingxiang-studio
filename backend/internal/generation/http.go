@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,12 +25,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/identity"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/project"
+	"github.com/iuxuan/yingxiang-studio/backend/internal/storage"
 )
 
 const (
 	maxImageBytes              = 12 << 20
 	DefaultMaxLiveCallsPerBoot = 1
-	MaxAllowedLiveCallsPerBoot = 40
+	MaxAllowedLiveCallsPerBoot = 500
+	DefaultArkImageModel       = "doubao-seedream-5-0-flash-260915"
 )
 
 var (
@@ -65,7 +68,9 @@ type Renderer struct {
 	projects     project.Store
 	mode         string
 	root         string
+	assets       storage.BlobStore
 	key          string
+	imageModel   string
 	demo         image.Image
 	campus       image.Image
 	campus3D     image.Image
@@ -74,6 +79,33 @@ type Renderer struct {
 
 	mu        sync.Mutex
 	liveCount int
+}
+
+// ArkImageModelFromEnv resolves ARK_IMAGE_MODEL with a default of DefaultArkImageModel.
+func ArkImageModelFromEnv() string {
+	if m := strings.TrimSpace(os.Getenv("ARK_IMAGE_MODEL")); m != "" {
+		return m
+	}
+	return DefaultArkImageModel
+}
+
+// SetAssetStore configures an S3/R2 or custom BlobStore for generated and uploaded panel images.
+func (r *Renderer) SetAssetStore(assets storage.BlobStore) {
+	r.assets = assets
+}
+
+// SetImageModel overrides the Volcengine Ark image model ID/endpoint.
+func (r *Renderer) SetImageModel(model string) {
+	if trimmed := strings.TrimSpace(model); trimmed != "" {
+		r.imageModel = trimmed
+	}
+}
+
+func (r *Renderer) blobStore() storage.BlobStore {
+	if r.assets != nil {
+		return r.assets
+	}
+	return storage.NewLocalStore("", r.root)
 }
 
 // MaxLiveCallsFromEnv parses ARK_MAX_LIVE_CALLS_PER_BOOT with a fail-safe default of 1
@@ -112,9 +144,13 @@ func NewRendererWithLimit(projects project.Store, mode, root, atlas, key string,
 		projects:     projects,
 		mode:         mode,
 		root:         root,
+		assets:       projects.Assets,
 		key:          key,
+		imageModel:   ArkImageModelFromEnv(),
 		maxLiveCalls: maxLiveCalls,
-		arkGenerate:  generate,
+	}
+	r.arkGenerate = func(ctx context.Context, apiKey, prompt string, references []string) ([]byte, error) {
+		return generateWithModel(ctx, apiKey, r.imageModel, prompt, references)
 	}
 	if mode == "mock" {
 		r.demo = loadAtlas(atlas)
@@ -180,10 +216,7 @@ func (r *Renderer) RenderWithHooks(ctx context.Context, owner string, input Rend
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(r.root, owner)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, ErrStorageFailed
-	}
+	blobs := r.blobStore()
 	if err := report("RENDERING_MODEL", 55); err != nil {
 		return nil, err
 	}
@@ -202,7 +235,9 @@ func (r *Renderer) RenderWithHooks(ctx context.Context, owner string, input Rend
 		r.mu.Unlock()
 		fn := r.arkGenerate
 		if fn == nil {
-			fn = generate
+			fn = func(callCtx context.Context, apiKey, prompt string, refs []string) ([]byte, error) {
+				return generateWithModel(callCtx, apiKey, r.imageModel, prompt, refs)
+			}
 		}
 		data, err = fn(ctx, r.key, input.Prompt, references)
 	} else {
@@ -222,7 +257,8 @@ func (r *Renderer) RenderWithHooks(ctx context.Context, owner string, input Rend
 		return nil, err
 	}
 	id := uuid.NewString()
-	if err := writeFileAtomic(filepath.Join(dir, id+".jpg"), data, 0600); err != nil {
+	key := path.Join(storage.NamespacePanelImages, owner, id+".jpg")
+	if err := blobs.Put(ctx, key, "image/jpeg", data); err != nil {
 		return nil, ErrStorageFailed
 	}
 	result := &project.GeneratedImage{
@@ -283,20 +319,25 @@ func RegisterWithOptions(router *gin.Engine, auth *identity.Handler, projects pr
 			c.Status(http.StatusNotFound)
 			return
 		}
-		dir := filepath.Join(renderer.root, identity.CurrentUser(c).ID)
+		blobs := renderer.blobStore()
+		owner := identity.CurrentUser(c).ID
 		for _, asset := range []struct{ extension, contentType string }{
 			{".jpg", "image/jpeg"}, {".png", "image/png"},
 		} {
-			path := filepath.Join(dir, id+asset.extension)
-			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-				c.Header("Content-Type", asset.contentType)
-				c.File(path)
+			key := path.Join(storage.NamespacePanelImages, owner, id+asset.extension)
+			data, err := blobs.Get(c.Request.Context(), key)
+			if err == nil {
+				c.Data(http.StatusOK, asset.contentType, data)
+				return
+			}
+			if !errors.Is(err, os.ErrNotExist) {
+				c.Status(http.StatusServiceUnavailable)
 				return
 			}
 		}
 		c.Status(http.StatusNotFound)
 	})
-	router.POST("/api/panel-images/upload", auth.RequireUploadUser(), uploadPanelImage(projects.Get, renderer.root))
+	router.POST("/api/panel-images/upload", auth.RequireUploadUser(), uploadPanelImage(projects.Get, renderer.blobStore()))
 
 	router.GET("/api/panel-images", auth.RequireUser(false), func(c *gin.Context) {
 		resp := gin.H{"mode": renderer.AvailableMode()}
@@ -363,8 +404,15 @@ func sample(atlas image.Image, index int) ([]byte, error) {
 }
 
 func generate(ctx context.Context, key, prompt string, references []string) ([]byte, error) {
+	return generateWithModel(ctx, key, DefaultArkImageModel, prompt, references)
+}
+
+func generateWithModel(ctx context.Context, key, model, prompt string, references []string) ([]byte, error) {
+	if strings.TrimSpace(model) == "" {
+		model = DefaultArkImageModel
+	}
 	parameters := map[string]any{
-		"model": "doubao-seedream-5-0-flash-260915", "prompt": prompt, "size": "1792x1344",
+		"model": model, "prompt": prompt, "size": "1792x1344",
 		"response_format": "b64_json", "watermark": true,
 	}
 	if len(references) > 0 {

@@ -3,7 +3,6 @@ package project
 import (
 	"context"
 	"encoding/base64"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -81,14 +80,14 @@ func (s Store) anchorImagePath(owner, projectID, imageID string) string {
 // ResolveInputs uses one saved aggregate for character and environment inputs.
 // Hidden props are kept in the returned snapshot but never become image inputs.
 func (s Store) ResolveInputs(ctx context.Context, owner, projectID, panelID string, references []ReferenceSelection, selections []AnchorSelection) ([]string, []AnchorSnapshot, error) {
-	if s.ReferenceRoot == "" || !validID(projectID) || !validID(panelID) || len(references) > 2 {
+	if !s.hasReferences() || !validID(projectID) || !validID(panelID) || len(references) > 2 {
 		return nil, nil, ErrReferenceMismatch
 	}
 	draft, err := s.Get(ctx, owner, projectID)
 	if err != nil {
 		return nil, nil, err
 	}
-	images, err := s.resolveCharacterReferences(draft, owner, projectID, panelID, references)
+	images, err := s.resolveCharacterReferences(ctx, draft, owner, projectID, panelID, references)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -114,6 +113,7 @@ func (s Store) ResolveInputs(ctx context.Context, owner, projectID, panelID stri
 	if !validAnchorSelections(selections, anchors) {
 		return nil, nil, ErrReferenceMismatch
 	}
+	blobs := s.blobStore()
 	snapshots := make([]AnchorSnapshot, 0, len(selections))
 	for _, selection := range selections {
 		anchor := anchors[selection.AnchorID]
@@ -122,7 +122,7 @@ func (s Store) ResolveInputs(ctx context.Context, owner, projectID, panelID stri
 		if selection.Visibility == "OCCLUDED" {
 			continue
 		}
-		data, err := os.ReadFile(s.anchorImagePath(owner, projectID, anchor.ImageID))
+		data, err := blobs.Get(ctx, anchorImageKey(owner, projectID, anchor.ImageID))
 		if err != nil || len(data) > maxReferenceBytes {
 			return nil, nil, ErrReferenceMismatch
 		}

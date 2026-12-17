@@ -36,7 +36,8 @@ func TestParseMaxLiveCalls(t *testing.T) {
 		{"1", 1},
 		{"8", 8},
 		{"32", 32},
-		{"40", MaxAllowedLiveCallsPerBoot},
+		{"40", 40},
+		{"500", MaxAllowedLiveCallsPerBoot},
 		{"999", MaxAllowedLiveCallsPerBoot},
 	}
 	for _, tc := range cases {
