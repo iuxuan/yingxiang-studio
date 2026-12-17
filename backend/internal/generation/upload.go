@@ -7,17 +7,17 @@ import (
 	"image"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
+	"path"
 	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/identity"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/project"
+	"github.com/iuxuan/yingxiang-studio/backend/internal/storage"
 )
 
-func uploadPanelImage(getProject func(context.Context, string, string) (project.Draft, error), root string) gin.HandlerFunc {
+func uploadPanelImage(getProject func(context.Context, string, string) (project.Draft, error), blobs storage.BlobStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxImageBytes+(64<<10))
 		if err := c.Request.ParseMultipartForm(1 << 20); err != nil {
@@ -76,19 +76,15 @@ func uploadPanelImage(getProject func(context.Context, string, string) (project.
 			c.JSON(422, gin.H{"error": "图片不完整或已损坏。"})
 			return
 		}
-		dir := filepath.Join(root, owner)
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			c.JSON(503, gin.H{"error": "图片保存目录不可用。"})
-			return
-		}
 		extension := ".jpg"
+		contentType := "image/jpeg"
 		if format == "png" {
 			extension = ".png"
+			contentType = "image/png"
 		}
 		id := uuid.NewString()
-		path := filepath.Join(dir, id+extension)
-		if err := os.WriteFile(path, data, 0600); err != nil {
-			_ = os.Remove(path)
+		key := path.Join(storage.NamespacePanelImages, owner, id+extension)
+		if blobs == nil || blobs.Put(c.Request.Context(), key, contentType, data) != nil {
 			c.JSON(503, gin.H{"error": "候选图保存失败。"})
 			return
 		}

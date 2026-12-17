@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"path"
 	"time"
 
+	"github.com/iuxuan/yingxiang-studio/backend/internal/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -22,6 +24,34 @@ type Store struct {
 	Pool           *pgxpool.Pool
 	ReferenceRoot  string
 	PanelImageRoot string
+	Assets         storage.BlobStore
+}
+
+func (s Store) hasReferences() bool {
+	return s.Assets != nil || s.ReferenceRoot != ""
+}
+
+func (s Store) hasPanelImages() bool {
+	return s.Assets != nil || s.PanelImageRoot != ""
+}
+
+func (s Store) blobStore() storage.BlobStore {
+	if s.Assets != nil {
+		return s.Assets
+	}
+	return storage.NewLocalStore(s.ReferenceRoot, s.PanelImageRoot)
+}
+
+func referenceKey(owner, projectID, characterID, imageID string) string {
+	return path.Join(storage.NamespaceReferences, owner, projectID, characterID, imageID+".jpg")
+}
+
+func anchorImageKey(owner, projectID, imageID string) string {
+	return path.Join(storage.NamespaceReferences, owner, projectID, "_anchors", imageID+".jpg")
+}
+
+func panelImageKey(owner, imageID, ext string) string {
+	return path.Join(storage.NamespacePanelImages, owner, imageID+ext)
 }
 type Summary struct {
 	ID        string    `json:"id"`

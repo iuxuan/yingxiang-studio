@@ -28,17 +28,25 @@ const lifetime = 8 * time.Hour
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_]{3,32}$`)
 
 type Options struct {
-	Origin string
-	Cost   int
+	Origin              string
+	Origins             []string
+	Cost                int
+	SecureCookie        bool
+	Mode                string
+	DisableRegistration bool
 }
 type Handler struct {
-	store     Store
-	origin    string
-	cost      int
-	dummyHash []byte
-	attempts  *rate.Limiter
-	bootstrap *rate.Limiter
-	hashSlots chan struct{}
+	store               Store
+	origin              string
+	allowedOrigins      map[string]bool
+	cost                int
+	secureCookie        bool
+	mode                string
+	disableRegistration bool
+	dummyHash           []byte
+	attempts            *rate.Limiter
+	bootstrap           *rate.Limiter
+	hashSlots           chan struct{}
 }
 type sessionResponse struct {
 	User *User  `json:"user"`
@@ -58,17 +66,56 @@ func NewHandler(store Store, options Options) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Handler{store: store, origin: options.Origin, cost: cost, dummyHash: hash,
-		attempts: rate.NewLimiter(rate.Every(3*time.Second), 10), bootstrap: rate.NewLimiter(rate.Every(time.Second), 30), hashSlots: make(chan struct{}, 4)}, nil
+	allowed := map[string]bool{}
+	primary := strings.TrimRight(strings.TrimSpace(options.Origin), "/")
+	if primary != "" {
+		allowed[primary] = true
+	}
+	for _, item := range options.Origins {
+		norm := strings.TrimRight(strings.TrimSpace(item), "/")
+		if norm == "" {
+			continue
+		}
+		if primary == "" {
+			primary = norm
+		}
+		allowed[norm] = true
+	}
+	mode := strings.TrimSpace(options.Mode)
+	if mode == "" {
+		mode = "local-development"
+	}
+	return &Handler{
+		store:               store,
+		origin:              primary,
+		allowedOrigins:      allowed,
+		cost:                cost,
+		secureCookie:        options.SecureCookie,
+		mode:                mode,
+		disableRegistration: options.DisableRegistration,
+		dummyHash:           hash,
+		attempts:            rate.NewLimiter(rate.Every(3*time.Second), 10),
+		bootstrap:           rate.NewLimiter(rate.Every(time.Second), 30),
+		hashSlots:           make(chan struct{}, 4),
+	}, nil
+}
+func (h *Handler) allowsOrigin(raw string) bool {
+	norm := strings.TrimRight(strings.TrimSpace(raw), "/")
+	return norm != "" && h.allowedOrigins[norm]
 }
 func (h *Handler) Router() *gin.Engine {
 	r := gin.New()
 	_ = r.SetTrustedProxies(nil)
 	r.Use(gin.Recovery(), func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
+		isAPI := c.Request.URL.Path == "/api" || strings.HasPrefix(c.Request.URL.Path, "/api/")
+		if isAPI {
+			c.Header("Cache-Control", "no-store")
+		}
 		c.Header("X-Content-Type-Options", "nosniff")
 		timeout := 5 * time.Second
-		if c.Request.Method == http.MethodPost {
+		if !isAPI {
+			timeout = 30 * time.Second
+		} else if c.Request.Method == http.MethodPost {
 			switch c.FullPath() {
 			case "/api/panel-images":
 				timeout = 125 * time.Second
@@ -85,7 +132,7 @@ func (h *Handler) Router() *gin.Engine {
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	})
-	r.GET("/api/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok", "mode": "local-development"}) })
+	r.GET("/api/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok", "mode": h.mode}) })
 	r.GET("/api/auth/session", h.session)
 	r.GET("/api/auth/me", h.me)
 	r.POST("/api/auth/register", h.writeGuard(), h.register)
@@ -111,8 +158,17 @@ func newSession(user *User) (string, Session) {
 	token := randomToken()
 	return token, Session{Hash: sessionHash(token), CSRF: randomToken(), User: user, Expires: time.Now().Add(lifetime)}
 }
-func setSession(c *gin.Context, token string, session Session) {
-	http.SetCookie(c.Writer, &http.Cookie{Name: CookieName, Value: token, Path: "/api", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: int(lifetime.Seconds()), Expires: session.Expires})
+func (h *Handler) setSession(c *gin.Context, token string, session Session) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     CookieName,
+		Value:    token,
+		Path:     "/api",
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   int(lifetime.Seconds()),
+		Expires:  session.Expires,
+	})
 }
 func (h *Handler) lookup(c *gin.Context) (Session, error) {
 	token, err := c.Cookie(CookieName)
@@ -125,7 +181,7 @@ func respond(c *gin.Context, session Session) {
 	c.JSON(http.StatusOK, sessionResponse{User: session.User, CSRF: session.CSRF})
 }
 func (h *Handler) session(c *gin.Context) {
-	if origin := c.GetHeader("Origin"); (origin != "" && origin != h.origin) || c.GetHeader("Sec-Fetch-Site") == "cross-site" {
+	if origin := c.GetHeader("Origin"); (origin != "" && !h.allowsOrigin(origin)) || c.GetHeader("Sec-Fetch-Site") == "cross-site" {
 		fail(c, 403, "请求来源不受支持。")
 		return
 	}
@@ -147,7 +203,7 @@ func (h *Handler) session(c *gin.Context) {
 		fail(c, 503, "账号服务暂不可用，请稍后重试。")
 		return
 	}
-	setSession(c, token, session)
+	h.setSession(c, token, session)
 	respond(c, session)
 }
 func (h *Handler) me(c *gin.Context) {
@@ -168,7 +224,7 @@ func (h *Handler) writeGuard() gin.HandlerFunc {
 
 func (h *Handler) writeGuardFor(contentType, formatError string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if c.GetHeader("Origin") != h.origin || c.GetHeader("Sec-Fetch-Site") == "cross-site" {
+		if !h.allowsOrigin(c.GetHeader("Origin")) || c.GetHeader("Sec-Fetch-Site") == "cross-site" {
 			fail(c, 403, "请求来源不受支持。")
 			return
 		}
@@ -244,10 +300,14 @@ func (h *Handler) finish(c *gin.Context, user *User, account *Account) {
 		}
 		return
 	}
-	setSession(c, token, next)
+	h.setSession(c, token, next)
 	respond(c, next)
 }
 func (h *Handler) register(c *gin.Context) {
+	if h.disableRegistration {
+		fail(c, http.StatusForbidden, "当前暂未开放新账号注册。")
+		return
+	}
 	input, ok := readCredentials(c)
 	if !ok {
 		return

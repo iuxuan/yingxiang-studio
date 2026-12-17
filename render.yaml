@@ -1,0 +1,61 @@
+# Render Blueprint for Yingxiang Studio (映想漫画)
+# Stack: Render Free Web Service (Go + SPA) + External Permanent Free PG (Neon/Supabase) + Cloudflare R2 Free Tier (10GB)
+services:
+  - type: web
+    name: yingxiang-studio
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/readyz
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: AUTO_MIGRATE
+        value: "true"
+      - key: GOMEMLIMIT
+        value: 400MiB
+      - key: BCRYPT_COST
+        value: "10"
+      - key: REGISTRATION_ENABLED
+        value: "true"
+      # External permanent free PostgreSQL URI (e.g. Neon or Supabase, sslmode=require is enforced automatically)
+      - key: DATABASE_URL
+        sync: false
+      # Optional custom domain origin(s), comma-separated (defaults automatically to RENDER_EXTERNAL_URL when empty)
+      - key: PUBLIC_ORIGIN
+        value: ""
+      # Cloudflare R2 (or any S3-compatible object storage) so free-tier spin-downs never lose user images
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_KEY_PREFIX
+        value: yingxiang
+      # Volcengine Ark live generation + open-registration wallet safety rails
+      - key: PANEL_GENERATION_MODE
+        value: ark
+      - key: ARK_API_KEY
+        sync: false
+      - key: ARK_IMAGE_MODEL
+        value: doubao-seedream-5-0-flash-260915
+      - key: ARK_STORYBOARD_MODEL
+        value: doubao-seed-2-1-lite-260915
+      - key: ARK_MAX_LIVE_CALLS_PER_BOOT
+        value: "50"
+      - key: JOB_MAX_ACTIVE_PER_USER
+        value: "1"
+      - key: JOB_MAX_GLOBAL_QUEUE
+        value: "10"
+      - key: JOB_DAILY_LIMIT_PER_USER
+        value: "8"
+      # Hard global daily spend cap in fen (300 = ¥3.00/UTC day across all users; set 120 for ¥1.20/day)
+      - key: JOB_DAILY_BUDGET_FEN
+        value: "300"
+      - key: JOB_ARK_ESTIMATE_FEN
+        value: "12"

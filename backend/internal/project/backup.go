@@ -23,6 +23,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/iuxuan/yingxiang-studio/backend/internal/identity"
+	"github.com/iuxuan/yingxiang-studio/backend/internal/storage"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -75,18 +76,21 @@ type DeleteResourceReport struct {
 	Note         string `json:"note"`
 }
 
-func (s Store) panelImagePath(owner, imageID string) (string, string, bool) {
-	if s.PanelImageRoot == "" || !validID(imageID) {
-		return "", "", false
+func (s Store) findPanelImage(ctx context.Context, owner, imageID string) ([]byte, string, bool, error) {
+	if !s.hasPanelImages() || !validID(imageID) {
+		return nil, "", false, nil
 	}
-	dir := filepath.Join(s.PanelImageRoot, owner)
+	blobs := s.blobStore()
 	for _, ext := range []string{".jpg", ".png"} {
-		candidate := filepath.Join(dir, imageID+ext)
-		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
-			return candidate, ext, true
+		data, err := blobs.Get(ctx, panelImageKey(owner, imageID, ext))
+		if err == nil {
+			return data, ext, true, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, "", false, err
 		}
 	}
-	return "", "", false
+	return nil, "", false, nil
 }
 
 // ExportBackup builds a portable ZIP archive containing draft.json, manifest.json (with SHA-256),
@@ -100,6 +104,7 @@ func (s Store) ExportBackup(ctx context.Context, owner, projectID string) ([]byt
 		return nil, BackupManifest{}, err
 	}
 
+	blobs := s.blobStore()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	manifest := BackupManifest{
@@ -120,19 +125,11 @@ func (s Store) ExportBackup(ctx context.Context, owner, projectID string) ([]byt
 		_, err = w.Write(data)
 		return err
 	}
-	addAsset := func(kind, characterID, imageID, ext, zipPath, diskPath string) error {
+	addLoadedAsset := func(kind, characterID, imageID, ext, zipPath string, data []byte) error {
 		if seenPaths[zipPath] {
 			return nil
 		}
 		seenPaths[zipPath] = true
-		data, err := os.ReadFile(diskPath)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				manifest.MissingAssets = append(manifest.MissingAssets, zipPath)
-				return nil
-			}
-			return err
-		}
 		if err := addFile(zipPath, data); err != nil {
 			return err
 		}
@@ -148,9 +145,24 @@ func (s Store) ExportBackup(ctx context.Context, owner, projectID string) ([]byt
 		})
 		return nil
 	}
+	addAsset := func(kind, characterID, imageID, ext, zipPath, blobKey string) error {
+		if seenPaths[zipPath] {
+			return nil
+		}
+		data, err := blobs.Get(ctx, blobKey)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				seenPaths[zipPath] = true
+				manifest.MissingAssets = append(manifest.MissingAssets, zipPath)
+				return nil
+			}
+			return err
+		}
+		return addLoadedAsset(kind, characterID, imageID, ext, zipPath, data)
+	}
 
 	// 1) Character reference images across ALL saved versions.
-	if s.ReferenceRoot != "" {
+	if s.hasReferences() {
 		for _, ch := range draft.Characters {
 			for _, v := range ch.Versions {
 				for _, imgID := range []string{v.ImageID, v.TurnaroundImageID, v.FrontImageID, v.LeftImageID, v.BackImageID, v.RightImageID} {
@@ -158,7 +170,7 @@ func (s Store) ExportBackup(ctx context.Context, owner, projectID string) ([]byt
 						continue
 					}
 					zipPath := path.Join("assets", "character-references", ch.ID, imgID+".jpg")
-					if err := addAsset("character_reference", ch.ID, imgID, ".jpg", zipPath, s.referencePath(owner, draft.ID, ch.ID, imgID)); err != nil {
+					if err := addAsset("character_reference", ch.ID, imgID, ".jpg", zipPath, referenceKey(owner, draft.ID, ch.ID, imgID)); err != nil {
 						_ = zw.Close()
 						return nil, BackupManifest{}, err
 					}
@@ -187,7 +199,7 @@ func (s Store) ExportBackup(ctx context.Context, owner, projectID string) ([]byt
 		}
 		for imgID := range anchorIDs {
 			zipPath := path.Join("assets", "anchors", imgID+".jpg")
-			if err := addAsset("anchor", "", imgID, ".jpg", zipPath, s.anchorImagePath(owner, draft.ID, imgID)); err != nil {
+			if err := addAsset("anchor", "", imgID, ".jpg", zipPath, anchorImageKey(owner, draft.ID, imgID)); err != nil {
 				_ = zw.Close()
 				return nil, BackupManifest{}, err
 			}
@@ -195,7 +207,7 @@ func (s Store) ExportBackup(ctx context.Context, owner, projectID string) ([]byt
 	}
 
 	// 3) Adopted and previous panel images.
-	if s.PanelImageRoot != "" {
+	if s.hasPanelImages() {
 		panelImgs := map[string]bool{}
 		for _, p := range draft.Panels {
 			if p.GeneratedImage != nil && validID(p.GeneratedImage.ID) {
@@ -206,13 +218,17 @@ func (s Store) ExportBackup(ctx context.Context, owner, projectID string) ([]byt
 			}
 		}
 		for imgID := range panelImgs {
-			diskPath, ext, ok := s.panelImagePath(owner, imgID)
+			data, ext, ok, findErr := s.findPanelImage(ctx, owner, imgID)
+			if findErr != nil {
+				_ = zw.Close()
+				return nil, BackupManifest{}, findErr
+			}
 			if !ok {
 				manifest.MissingAssets = append(manifest.MissingAssets, path.Join("assets", "panel-images", imgID))
 				continue
 			}
 			zipPath := path.Join("assets", "panel-images", imgID+ext)
-			if err := addAsset("panel_image", "", imgID, ext, zipPath, diskPath); err != nil {
+			if err := addLoadedAsset("panel_image", "", imgID, ext, zipPath, data); err != nil {
 				_ = zw.Close()
 				return nil, BackupManifest{}, err
 			}
@@ -452,18 +468,18 @@ func (s Store) ImportBackup(ctx context.Context, owner string, archiveBytes []by
 		}
 	}
 
-	// Write assets atomically to disk with full rollback on error.
-	writtenPanelFiles := []string{}
-	projectRefDir := ""
-	if s.ReferenceRoot != "" {
-		projectRefDir = filepath.Join(s.ReferenceRoot, owner, newProjectID)
-	}
-	rollbackDisk := func() {
-		if projectRefDir != "" {
-			_ = os.RemoveAll(projectRefDir)
+	// Write assets atomically to storage with full rollback on error.
+	blobs := s.blobStore()
+	writtenPanelKeys := []string{}
+	hasRefWrites := false
+	rollbackStorage := func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if hasRefWrites && s.hasReferences() {
+			_, _ = blobs.DeletePrefix(cleanupCtx, path.Join(storage.NamespaceReferences, owner, newProjectID))
 		}
-		for _, p := range writtenPanelFiles {
-			_ = os.Remove(p)
+		for _, k := range writtenPanelKeys {
+			_, _ = blobs.Delete(cleanupCtx, k)
 		}
 	}
 
@@ -471,43 +487,49 @@ func (s Store) ImportBackup(ctx context.Context, owner string, archiveBytes []by
 	for _, item := range verified {
 		switch item.entry.Kind {
 		case "character_reference":
-			if s.ReferenceRoot == "" {
+			if !s.hasReferences() {
 				continue
 			}
-			target := s.referencePath(owner, newProjectID, item.entry.CharacterID, item.entry.ImageID)
-			if err := writeAssetAtomic(target, item.data); err != nil {
-				rollbackDisk()
+			targetKey := referenceKey(owner, newProjectID, item.entry.CharacterID, item.entry.ImageID)
+			if err := blobs.Put(ctx, targetKey, "image/jpeg", item.data); err != nil {
+				rollbackStorage()
 				return ImportResult{}, err
 			}
+			hasRefWrites = true
 			writtenCount++
 		case "anchor":
-			if s.ReferenceRoot == "" {
+			if !s.hasReferences() {
 				continue
 			}
-			target := s.anchorImagePath(owner, newProjectID, item.entry.ImageID)
-			if err := writeAssetAtomic(target, item.data); err != nil {
-				rollbackDisk()
+			targetKey := anchorImageKey(owner, newProjectID, item.entry.ImageID)
+			if err := blobs.Put(ctx, targetKey, "image/jpeg", item.data); err != nil {
+				rollbackStorage()
 				return ImportResult{}, err
 			}
+			hasRefWrites = true
 			writtenCount++
 		case "panel_image":
-			if s.PanelImageRoot == "" {
+			if !s.hasPanelImages() {
 				continue
 			}
 			mappedID := panelIDMap[item.entry.ImageID]
-			target := filepath.Join(s.PanelImageRoot, owner, mappedID+item.ext)
-			if err := writeAssetAtomic(target, item.data); err != nil {
-				rollbackDisk()
+			targetKey := panelImageKey(owner, mappedID, item.ext)
+			ct := "image/jpeg"
+			if item.ext == ".png" {
+				ct = "image/png"
+			}
+			if err := blobs.Put(ctx, targetKey, ct, item.data); err != nil {
+				rollbackStorage()
 				return ImportResult{}, err
 			}
-			writtenPanelFiles = append(writtenPanelFiles, target)
+			writtenPanelKeys = append(writtenPanelKeys, targetKey)
 			writtenCount++
 		}
 	}
 
 	saved, err := s.Save(ctx, owner, draft, true)
 	if err != nil {
-		rollbackDisk()
+		rollbackStorage()
 		return ImportResult{}, err
 	}
 	return ImportResult{
@@ -638,17 +660,16 @@ func (s Store) DeleteProject(ctx context.Context, owner, projectID string) (Dele
 		return DeleteProjectReport{}, err
 	}
 
+	blobs := s.blobStore()
 	removedRefs := 0
-	if s.ReferenceRoot != "" {
-		removedRefs = countAndRemoveDir(filepath.Join(s.ReferenceRoot, owner, projectID))
+	if s.hasReferences() {
+		removedRefs, _ = blobs.DeletePrefix(ctx, path.Join(storage.NamespaceReferences, owner, projectID))
 	}
 	removedPanels := 0
-	if s.PanelImageRoot != "" {
-		dir := filepath.Join(s.PanelImageRoot, owner)
+	if s.hasPanelImages() {
 		for imgID := range panelImageCandidates {
 			for _, ext := range []string{".jpg", ".png"} {
-				p := filepath.Join(dir, imgID+ext)
-				if err := os.Remove(p); err == nil {
+				if ok, err := blobs.Delete(ctx, panelImageKey(owner, imgID, ext)); err == nil && ok {
 					removedPanels++
 				}
 			}
@@ -660,7 +681,7 @@ func (s Store) DeleteProject(ctx context.Context, owner, projectID string) (Dele
 		ProjectID:             projectID,
 		RemovedReferenceFiles: removedRefs,
 		RemovedPanelImages:    removedPanels,
-		Note:                  "已从数据库与本机磁盘删除项目、角色参考照、场景道具图及未复用的分镜图片；若历史曾发往第三方生成服务，供应商侧留存遵循其服务政策。",
+		Note:                  "已从数据库与存储层删除项目、角色参考照、场景道具图及未复用的分镜图片；若历史曾发往第三方生成服务，供应商侧留存遵循其服务政策。",
 	}, nil
 }
 
@@ -721,13 +742,13 @@ func (s Store) DeleteCharacterReferences(ctx context.Context, owner, projectID, 
 	}
 
 	removed := 0
-	if s.ReferenceRoot != "" {
-		removed = countAndRemoveDir(filepath.Join(s.ReferenceRoot, owner, projectID, characterID))
+	if s.hasReferences() {
+		removed, _ = s.blobStore().DeletePrefix(ctx, path.Join(storage.NamespaceReferences, owner, projectID, characterID))
 	}
 	return DeleteResourceReport{
 		Project:      saved,
 		RemovedFiles: removed,
-		Note:         "已从本机磁盘与项目记录中删除该角色的参考照与版本历史；已生成的分镜图片与剧本文字保持不变。",
+		Note:         "已从存储层与项目记录中删除该角色的参考照与版本历史；已生成的分镜图片与剧本文字保持不变。",
 	}, nil
 }
 
@@ -794,8 +815,8 @@ func (s Store) DeleteAnchor(ctx context.Context, owner, projectID, anchorID stri
 	}
 
 	removed := 0
-	if s.ReferenceRoot != "" && !stillUsed && validID(removedImageID) {
-		if err := os.Remove(s.anchorImagePath(owner, projectID, removedImageID)); err == nil {
+	if s.hasReferences() && !stillUsed && validID(removedImageID) {
+		if ok, err := s.blobStore().Delete(ctx, anchorImageKey(owner, projectID, removedImageID)); err == nil && ok {
 			removed = 1
 		}
 	}

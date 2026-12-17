@@ -117,9 +117,10 @@ func findCharacter(d Draft, id string) (Character, bool) {
 }
 
 func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
-	if store.ReferenceRoot == "" {
+	if !store.hasReferences() {
 		return
 	}
+	blobs := store.blobStore()
 	upload := func(characterScope bool) gin.HandlerFunc {
 		return func(c *gin.Context) {
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 12<<20)
@@ -177,11 +178,11 @@ func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
 				return
 			}
 			id := uuid.NewString()
-			path := store.referencePath(owner, input.ProjectID, input.CharacterID, id)
+			key := referenceKey(owner, input.ProjectID, input.CharacterID, id)
 			if !characterScope {
-				path = store.anchorImagePath(owner, input.ProjectID, id)
+				key = anchorImageKey(owner, input.ProjectID, id)
 			}
-			if os.MkdirAll(filepath.Dir(path), 0700) != nil || os.WriteFile(path, jpegData.Bytes(), 0600) != nil {
+			if err := blobs.Put(c.Request.Context(), key, "image/jpeg", jpegData.Bytes()); err != nil {
 				c.JSON(503, gin.H{"error": "参考图未能保存，请稍后再试。"})
 				return
 			}
@@ -196,13 +197,16 @@ func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
 			c.Status(http.StatusNotFound)
 			return
 		}
-		path := store.anchorImagePath(identity.CurrentUser(c).ID, projectID, id)
-		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-			c.Status(http.StatusNotFound)
+		data, err := blobs.Get(c.Request.Context(), anchorImageKey(identity.CurrentUser(c).ID, projectID, id))
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				c.Status(http.StatusNotFound)
+				return
+			}
+			c.Status(http.StatusServiceUnavailable)
 			return
 		}
-		c.Header("Content-Type", "image/jpeg")
-		c.File(path)
+		c.Data(http.StatusOK, "image/jpeg", data)
 	})
 
 	r.GET("/api/character-references/:accountID/:projectID/:characterID/:id", auth.RequireUser(false), func(c *gin.Context) {
@@ -211,13 +215,16 @@ func registerReferences(r *gin.Engine, auth *identity.Handler, store Store) {
 			c.Status(http.StatusNotFound)
 			return
 		}
-		path := store.referencePath(identity.CurrentUser(c).ID, projectID, characterID, id)
-		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-			c.Status(http.StatusNotFound)
+		data, err := blobs.Get(c.Request.Context(), referenceKey(identity.CurrentUser(c).ID, projectID, characterID, id))
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				c.Status(http.StatusNotFound)
+				return
+			}
+			c.Status(http.StatusServiceUnavailable)
 			return
 		}
-		c.Header("Content-Type", "image/jpeg")
-		c.File(path)
+		c.Data(http.StatusOK, "image/jpeg", data)
 	})
 }
 
@@ -227,11 +234,12 @@ var (
 )
 
 func (s Store) validateReferenceHistory(ctx context.Context, tx pgx.Tx, owner string, draft Draft, create bool) error {
+	blobs := s.blobStore()
 	for _, anchor := range draft.Anchors {
-		if s.ReferenceRoot == "" {
+		if !s.hasReferences() {
 			return ErrMissingReferenceFile
 		}
-		if info, err := os.Stat(s.anchorImagePath(owner, draft.ID, anchor.ImageID)); err != nil || !info.Mode().IsRegular() {
+		if exists, err := blobs.Exists(ctx, anchorImageKey(owner, draft.ID, anchor.ImageID)); err != nil || !exists {
 			return ErrMissingReferenceFile
 		}
 	}
@@ -273,14 +281,14 @@ func (s Store) validateReferenceHistory(ctx context.Context, tx pgx.Tx, owner st
 				}
 				continue
 			}
-			if s.ReferenceRoot == "" {
+			if !s.hasReferences() {
 				return ErrMissingReferenceFile
 			}
 			for _, imageID := range []string{version.ImageID, version.TurnaroundImageID, version.FrontImageID, version.LeftImageID, version.BackImageID, version.RightImageID} {
 				if imageID == "" {
 					continue
 				}
-				if info, err := os.Stat(s.referencePath(owner, draft.ID, ch.ID, imageID)); err != nil || !info.Mode().IsRegular() {
+				if exists, err := blobs.Exists(ctx, referenceKey(owner, draft.ID, ch.ID, imageID)); err != nil || !exists {
 					return ErrMissingReferenceFile
 				}
 			}
@@ -297,17 +305,18 @@ var ErrReferenceMismatch = errors.New("role reference mismatch")
 // ResolveReferences loads only the selected versions in the saved project, in the
 // same order as the numbered image references in the submitted prompt.
 func (s Store) ResolveReferences(ctx context.Context, owner, projectID, panelID string, selections []ReferenceSelection) ([]string, error) {
-	if s.ReferenceRoot == "" || !validID(projectID) || !validID(panelID) || len(selections) > 2 {
+	if !s.hasReferences() || !validID(projectID) || !validID(panelID) || len(selections) > 2 {
 		return nil, ErrReferenceMismatch
 	}
 	draft, err := s.Get(ctx, owner, projectID)
 	if err != nil {
 		return nil, err
 	}
-	return s.resolveCharacterReferences(draft, owner, projectID, panelID, selections)
+	return s.resolveCharacterReferences(ctx, draft, owner, projectID, panelID, selections)
 }
 
-func (s Store) resolveCharacterReferences(draft Draft, owner, projectID, panelID string, selections []ReferenceSelection) ([]string, error) {
+func (s Store) resolveCharacterReferences(ctx context.Context, draft Draft, owner, projectID, panelID string, selections []ReferenceSelection) ([]string, error) {
+	blobs := s.blobStore()
 	cast := map[string]bool{}
 	foundPanel := false
 	var selectedPanel Panel
@@ -354,7 +363,7 @@ func (s Store) resolveCharacterReferences(draft Draft, owner, projectID, panelID
 				if imageID == "" {
 					continue
 				}
-				data, err := os.ReadFile(s.referencePath(owner, projectID, ch.ID, imageID))
+				data, err := blobs.Get(ctx, referenceKey(owner, projectID, ch.ID, imageID))
 				if err != nil || len(data) > maxReferenceBytes {
 					return nil, ErrReferenceMismatch
 				}
