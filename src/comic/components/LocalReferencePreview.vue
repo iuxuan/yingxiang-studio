@@ -41,9 +41,13 @@ const preview = ref('');
 const filename = ref('');
 const error = ref('');
 let sequence = 0;
+const slotSequences: Partial<Record<'face' | 'turnaround' | ReferenceView, number>> = {};
 
 function remove() {
   sequence++;
+  for (const key of Object.keys(slotSequences)) {
+    delete slotSequences[key as keyof typeof slotSequences];
+  }
   if (preview.value) URL.revokeObjectURL(preview.value);
   preview.value = '';
   filename.value = '';
@@ -62,7 +66,9 @@ async function choose(event: Event, kind: 'face' | 'turnaround' | ReferenceView)
   const file = input.files?.[0];
   input.value = '';
   if (!file) return;
-  const request = ++sequence;
+  const epoch = sequence;
+  const slotRequest = (slotSequences[kind] ?? 0) + 1;
+  slotSequences[kind] = slotRequest;
   error.value = '';
   if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 8 * 1024 * 1024) {
     error.value = '请选择不超过 8 MiB 的 PNG 或 JPEG 图片。';
@@ -73,7 +79,7 @@ async function choose(event: Event, kind: 'face' | 'turnaround' | ReferenceView)
     const image = new Image();
     image.src = url;
     await image.decode();
-    if (request !== sequence) { URL.revokeObjectURL(url); return; }
+    if (epoch !== sequence || slotSequences[kind] !== slotRequest) { URL.revokeObjectURL(url); return; }
     if (kind === 'face') {
       if (preview.value) URL.revokeObjectURL(preview.value);
       preview.value = url;
@@ -91,7 +97,7 @@ async function choose(event: Event, kind: 'face' | 'turnaround' | ReferenceView)
     message.value = '';
   } catch {
     URL.revokeObjectURL(url);
-    if (request === sequence) error.value = '这张图片无法打开，原参考图未替换。';
+    if (epoch === sequence && slotSequences[kind] === slotRequest) error.value = '这张图片无法打开，原参考图未替换。';
   }
 }
 
