@@ -24,6 +24,7 @@ async function logout() {
   if (!maySwitch()) return;
   if (await auth.authenticate('logout')) expanded.value = false;
 }
+defineExpose({ open });
 </script>
 <template>
   <div class="account-control">
