@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { panelArtIndex } from './draft.ts';
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, provide, ref, watch } from 'vue';
+import { toast } from 'vue-sonner';
 import { styleOptions } from './draft.ts';
 import { useComicWorkspace, workflow } from './useComicWorkspace.ts';
 import AssetTile from './components/AssetTile.vue';
@@ -71,13 +72,18 @@ function openScenes() {
 function chooseResult(result: typeof searchResults.value[number]) { result.action(); queryOpen.value = false; query.value = ''; mobileSearch.value = false; }
 function closeUtility() { utility.value?.close(); }
 watch(step, () => { libraryQuery.value = ''; mobilePreview.value = false; });
-let toastTimer: ReturnType<typeof setTimeout>;
-watch(message, value => { clearTimeout(toastTimer); if (value) toastTimer = setTimeout(() => { message.value = ''; }, 4500); });
+watch(message, value => {
+  if (!value) return;
+  toast.success(value, { id: 'workspace-notice' });
+  queueMicrotask(() => {
+    if (message.value === value) message.value = '';
+  });
+}, { immediate: true });
 let active = true;
 onActivated(() => { active = true; }); onDeactivated(() => { active = false; });
 function keySearch(event: KeyboardEvent) { if (active && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); mobileSearch.value = true; queryOpen.value = true; setTimeout(() => searchInput.value?.focus(), 0); } }
 window.addEventListener('keydown', keySearch);
-onBeforeUnmount(() => { clearTimeout(toastTimer); window.removeEventListener('keydown', keySearch); });
+onBeforeUnmount(() => { window.removeEventListener('keydown', keySearch); });
 </script>
 
 <template>
@@ -100,7 +106,7 @@ onBeforeUnmount(() => { clearTimeout(toastTimer); window.removeEventListener('ke
 
         <main :inert="!!projects && (!projects.initialized || projects.busy)" id="comic-main" ref="workspace" tabindex="-1" :class="['workbench-grid', { 'show-live-preview': mobilePreview, 'reading-mode': step === 'reader' }]">
           <aside class="asset-library" aria-label="创作资源列表"><div class="library-heading"><h2>{{ step === 'storyboard' ? '分镜列表' : '角色库' }}</h2><span>{{ step === 'storyboard' ? '8 格分镜' : '共 2 个角色' }}</span></div><button class="wb-button primary new-draft-button" @click="ask('reset')"><Icon name="plus" :size="16" />新建漫画草稿</button><div class="library-search"><Icon name="search" :size="15" /><input v-model="libraryQuery" :aria-label="step === 'storyboard' ? '搜索分镜' : '搜索角色'" :placeholder="step === 'storyboard' ? '搜索分镜…' : '搜索角色…'"><button v-if="step !== 'storyboard'" :class="{ chosen: currentOnly }" :aria-pressed="currentOnly" aria-label="仅显示当前角色" @click="currentOnly = !currentOnly"><Icon name="filter" :size="14" /></button></div>
-            <div v-if="step === 'storyboard'" class="library-panel-list"><div v-for="panel in visiblePanels" :key="panel.id" :class="['library-panel-row', { selected: selected.id === panel.id }]"><button class="library-panel-select" :aria-pressed="selected.id === panel.id" :aria-label="`选择第 ${draft.panels.indexOf(panel) + 1} 格：${panel.narrative}`" @click="openPanel(panel.id)"><AssetTile :preset="draft.samplePreset" :generated="panel.generatedImage" :index="panelArtIndex(panel)" :label="panel.narrative" /><span><strong>{{ String(draft.panels.indexOf(panel) + 1).padStart(2, '0') }} {{ panel.narrative }}</strong><small>{{ panel.emotion }}</small></span></button><div class="library-panel-reorder"><button :disabled="draft.panels.indexOf(panel) === 0" :aria-label="`上移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, -1)">↑</button><button :disabled="draft.panels.indexOf(panel) === 7" :aria-label="`下移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, 1)">↓</button></div></div><p v-if="!visiblePanels.length" class="empty-state">没有匹配的分镜。</p></div>
+            <div v-if="step === 'storyboard'" class="library-panel-list"><div v-for="panel in visiblePanels" :key="panel.id" :class="['library-panel-row', { selected: selected.id === panel.id }]"><button class="library-panel-select" :aria-pressed="selected.id === panel.id" :aria-label="`选择第 ${draft.panels.indexOf(panel) + 1} 格：${panel.narrative}`" @click="openPanel(panel.id)"><AssetTile :preset="draft.samplePreset" :generated="panel.generatedImage" :index="panelArtIndex(panel)" :label="panel.narrative" /><span><strong>{{ String(draft.panels.indexOf(panel) + 1).padStart(2, '0') }} {{ panel.narrative }}</strong><small>{{ panel.emotion }}</small></span></button><div class="library-panel-reorder"><button :disabled="draft.panels.indexOf(panel) === 0" :aria-label="`上移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, -1)"><Icon name="up" :size="14" /></button><button :disabled="draft.panels.indexOf(panel) === 7" :aria-label="`下移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, 1)"><Icon name="arrowDown" :size="14" /></button></div></div><p v-if="!visiblePanels.length" class="empty-state">没有匹配的分镜。</p></div>
             <template v-else><div class="library-character-list"><button v-for="item in visibleCharacters" :key="item.id" :class="['library-character', { selected: characterId === item.id }]" :aria-pressed="characterId === item.id" :aria-label="`编辑角色 ${item.name}`" @click="openCharacter(item.id)"><AssetTile :preset="draft.samplePreset" :index="draft.characters.indexOf(item) * 4" :label="`${item.name}预设头像`" portrait /><span><span class="library-name">{{ item.name || '未命名' }}<small>{{ draft.characters.indexOf(item) === 0 ? '主角' : '伙伴' }}</small></span><span class="library-role-description">{{ item.details?.occupation || item.appearance }}</span></span><Icon name="chevron" :size="12" /></button><p v-if="!visibleCharacters.length" class="empty-state">没有匹配的角色。</p></div><div class="library-usage"><div class="mini-section-heading"><h3>本话出场</h3><span>{{ appearances }} / 8 格</span></div><div class="appearance-index"><button v-for="(panel, i) in draft.panels" :key="panel.id" :class="{ included: panel.characterIds.includes(characterId) }" :aria-label="`查看第 ${i + 1} 格`" @click="openPanel(panel.id)">{{ String(i + 1).padStart(2, '0') }}</button></div><p>选择分镜，查看角色如何走进故事。</p></div><div class="library-checklist"><h3>设定完成度</h3><div v-for="check in characterChecks" :key="check.label"><Icon :name="check.filled ? 'check' : 'note'" :size="13" :class="{ complete: check.filled }" /><span>{{ check.label }}</span><small>{{ check.filled ? '已填写' : '待填写' }}</small></div></div></template>
             <div class="library-bottom"><Icon name="folder" :size="15" /><span>第 01 话</span><small>草稿</small></div>
           </aside>
@@ -113,7 +119,6 @@ onBeforeUnmount(() => { clearTimeout(toastTimer); window.removeEventListener('ke
         <footer class="workbench-statusbar"><span><i class="orange-dot" />{{ current.name }} <span class="status-divider">/</span> 第 01 话</span><span>分镜插画 · 编辑不会自动生成 <span class="status-divider">|</span> {{ saveLabel }}</span></footer>
       </div>
     </div>
-    <Transition name="wb-notice"><div v-if="message" class="wb-toast" role="status"><Icon name="check" :size="16" />{{ message }}</div></Transition>
 
     <dialog ref="modal" class="workbench-dialog" aria-labelledby="draft-confirm-title"><div class="dialog-title"><h2 id="draft-confirm-title">{{ pending === 'reset' ? '新建漫画草稿？' : pending === 'reload' ? '重新读取草稿？' : '替换原记录？' }}</h2><button class="square-button" aria-label="关闭确认" @click="modal?.close()"><Icon name="close" /></button></div><p>{{ pending === 'reset' ? accountId ? '新建将关闭当前未保存的修改；账号中已有项目会完整保留。' : '页面中未保存的修改会被替换。原本已保存的记录将保留，直到你再次点击保存。' : pending === 'reload' ? '重新读取会替换页面中未保存的内容，建议先下载备份。' : '原记录无法识别，确认后会用当前草稿替换它。请先下载原记录备份。' }}</p><div class="dialog-actions"><button class="wb-button" @click="modal?.close()">取消</button><button class="wb-button primary" @click="confirmAction">{{ pending === 'reset' ? '新建样例草稿' : pending === 'reload' ? '重新读取' : '确认替换并保存' }}</button></div></dialog>
 

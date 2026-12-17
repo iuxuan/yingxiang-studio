@@ -13,3 +13,48 @@ img { display:block; max-width:100%; }
 .session-loading img { width:90px; }
 .session-loading strong { font-size:25px; }
 .session-loading span { font-size:15px; color:#747d8a; }
+.app-view-shell { min-height:100dvh; }
+.app-enter-studio-enter-active, .app-enter-studio-leave-active,
+.app-exit-studio-enter-active, .app-exit-studio-leave-active {
+  transition: opacity .2s cubic-bezier(.23,1,.32,1), transform .22s cubic-bezier(.23,1,.32,1);
+}
+.app-enter-studio-enter-from { opacity:0; transform:translate3d(14px,0,0); }
+.app-enter-studio-leave-to { opacity:0; transform:translate3d(-10px,0,0); }
+.app-exit-studio-enter-from { opacity:0; transform:translate3d(-14px,0,0); }
+.app-exit-studio-leave-to { opacity:0; transform:translate3d(10px,0,0); }
+
+/* Vue Sonner toast theme unified with Yingxiang ink & warm orange */
+[data-sonner-toaster] {
+  font-family:'PingFang SC','Microsoft YaHei',sans-serif !important;
+  z-index: 120 !important;
+}
+.yx-sonner-toast[data-sonner-toast] {
+  background: rgba(20, 22, 29, 0.96) !important;
+  color: #f6f7f9 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 14px 36px -10px rgba(9, 10, 15, 0.42), 0 2px 8px rgba(9, 10, 15, 0.2) !important;
+  backdrop-filter: blur(14px);
+  padding: 12px 16px !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  gap: 10px !important;
+}
+.yx-sonner-toast[data-sonner-toast] [data-icon] {
+  color: #ff853d !important;
+}
+.yx-sonner-toast[data-sonner-toast] [data-close-button] {
+  background: #232631 !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #cbd2dd !important;
+  transition: background-color .16s ease, color .16s ease !important;
+}
+.yx-sonner-toast[data-sonner-toast] [data-close-button]:hover {
+  background: #313544 !important;
+  color: #ffffff !important;
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .app-enter-studio-enter-active, .app-enter-studio-leave-active,
+  .app-exit-studio-enter-active, .app-exit-studio-leave-active { transition:none !important; }
+}

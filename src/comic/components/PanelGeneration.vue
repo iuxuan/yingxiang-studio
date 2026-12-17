@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { toast } from 'vue-sonner';
 import { useAuth } from '../../auth/context.ts';
 import { bodyReferenceImage, buildPanelPrompt, panelReferences, referenceViewFor } from '../panelPrompt.ts';
 import { activeCharacterVersion, characterReferenceURL, isUUID, referenceViews, type ComicDraft, type GeneratedImage, type Panel } from '../draft.ts';
@@ -504,6 +505,7 @@ function adopt() {
   props.panel.previousImage = props.panel.generatedImage;
   props.panel.generatedImage = selected;
   notice.value = '已采用候选图，请保存漫画项目。';
+  toast.success(notice.value, { id: 'panel-adopt' });
 }
 
 function restorePrevious() {
@@ -513,6 +515,7 @@ function restorePrevious() {
   props.panel.previousImage = current;
   props.panel.generatedImage = previous;
   notice.value = '已恢复上一张，请保存漫画项目。';
+  toast.success(notice.value, { id: 'panel-adopt' });
 }
 
 function panelImageURL(id: string) {

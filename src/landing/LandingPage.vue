@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Menu,
+  Sparkles,
+  X,
+} from '@lucide/vue';
 import AccountMenu from '../auth/AccountMenu.vue';
 import { useAuth } from '../auth/context.ts';
 import type { Step, StylePreset } from '../comic/draft.ts';
@@ -206,7 +215,7 @@ onMounted(() => {
           }
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
+      { threshold: 0.04, rootMargin: '0px 0px 40px 0px' },
     );
     rootEl.value.querySelectorAll('.lp-reveal').forEach(node => observer?.observe(node));
   } else {
@@ -231,7 +240,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootEl" class="lp-root">
     <!-- 0. Sticky Smart Navigation -->
-    <header class="lp-nav" :class="{ 'is-scrolled': scrolled }">
+    <header class="lp-nav" :class="{ 'is-scrolled': scrolled, 'is-menu-open': mobileMenuOpen }">
       <div class="lp-container lp-nav-inner">
         <a href="#top" class="lp-brand" @click.prevent="scrollToSection('top')">
           <img src="/assets/brand/cat-muse-logo.png" alt="映想漫画 Logo">
@@ -266,7 +275,7 @@ onBeforeUnmount(() => {
           </button>
           <button type="button" class="lp-btn lp-btn-primary lp-nav-cta" @click="goStudio('characters')">
             <span>{{ auth.state.user ? '进入工作台' : '开始创作' }}</span>
-            <span class="lp-btn-arrow" aria-hidden="true">→</span>
+            <ArrowRight :size="15" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -275,14 +284,23 @@ onBeforeUnmount(() => {
             aria-label="打开导航菜单"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
-            <span aria-hidden="true">{{ mobileMenuOpen ? '✕' : '☰' }}</span>
+            <X v-if="mobileMenuOpen" :size="20" :stroke-width="2" aria-hidden="true" />
+            <Menu v-else :size="20" :stroke-width="2" aria-hidden="true" />
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Mobile Navigation Drawer -->
-    <Transition name="lp-fade">
+    <!-- Mobile Navigation Drawer & Backdrop -->
+    <Transition name="lp-backdrop">
+      <div
+        v-if="mobileMenuOpen"
+        class="lp-mobile-backdrop"
+        aria-hidden="true"
+        @click="mobileMenuOpen = false"
+      />
+    </Transition>
+    <Transition name="lp-drawer">
       <div v-if="mobileMenuOpen" class="lp-mobile-drawer">
         <a href="#workflow" @click.prevent="scrollToSection('workflow')">创作流程</a>
         <a href="#studio" @click.prevent="scrollToSection('studio')">一站式工作台</a>
@@ -295,7 +313,8 @@ onBeforeUnmount(() => {
             {{ auth.state.user ? auth.state.user.username : '账号登录' }}
           </button>
           <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('characters')">
-            进入工作台 →
+            <span>进入工作台</span>
+            <ArrowRight :size="16" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -346,7 +365,7 @@ onBeforeUnmount(() => {
           <div class="lp-hero-ctas">
             <button type="button" class="lp-btn lp-btn-primary lp-btn-lg" @click="goStudio('story')">
               <span>开始创作你的第一话</span>
-              <span class="lp-btn-arrow" aria-hidden="true">→</span>
+              <ArrowRight :size="17" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
             </button>
             <button type="button" class="lp-btn lp-btn-glass lp-btn-lg" @click="scrollToSection('styles')">
               <span>浏览真实生成样片</span>
@@ -402,7 +421,7 @@ onBeforeUnmount(() => {
     <section class="lp-sandbox-section" aria-label="快速体验故事构思">
       <div class="lp-container lp-sandbox-wrap lp-reveal">
         <div class="lp-sandbox-top">
-          <span class="lp-sandbox-label">✦ 即刻构思你的第一话</span>
+          <span class="lp-sandbox-label"><Sparkles :size="14" :stroke-width="2.2" class="lp-inline-icon" aria-hidden="true" />即刻构思你的第一话</span>
           <div class="lp-preset-pills" role="group" aria-label="故事灵感模板">
             <button
               v-for="preset in promptPresets"
@@ -460,8 +479,9 @@ onBeforeUnmount(() => {
             </div>
 
             <button type="button" class="lp-btn lp-btn-primary" @click="launchFromSandbox">
-              <span>✦ 带入工作台生成分镜</span>
-              <span class="lp-btn-arrow" aria-hidden="true">→</span>
+              <Sparkles :size="15" :stroke-width="2.2" aria-hidden="true" />
+              <span>带入工作台生成分镜</span>
+              <ArrowRight :size="16" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -609,7 +629,7 @@ onBeforeUnmount(() => {
                 @click.stop="goStudio(activeStudioTab.step)"
               >
                 <span>打开此模块</span>
-                <span class="lp-btn-arrow" aria-hidden="true">→</span>
+                <ArrowRight :size="16" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -668,7 +688,8 @@ onBeforeUnmount(() => {
                 class="lp-btn lp-btn-outline"
                 @click="emit('enter-studio', { stylePreset: activeStyle.id, readingPreset: activeStyle.readingPreset, step: 'story' })"
               >
-                <span>用此画风创作 →</span>
+                <span>用此画风创作</span>
+                <ArrowRight :size="15" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
               </button>
             </div>
 
@@ -712,13 +733,13 @@ onBeforeUnmount(() => {
             <h2>正面、侧面、背影与换装，<br>依然是你的同一位主角</h2>
             <p>确认角色版本后，服务端根据分镜方向自动发送正面组合图或侧/背单视角图；需要换服装时只替换本格着装描述，不丢脸型与辨识特征。</p>
             <ul>
-              <li><span class="lp-check-badge">✓</span> 不可变角色版本快照，历史生成可追溯</li>
-              <li><span class="lp-check-badge">✓</span> 四视图单视角匹配，避免侧背面强行拉回正脸</li>
-              <li><span class="lp-check-badge">✓</span> 同一主角单格自由换装，保留发色与配饰</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 不可变角色版本快照，历史生成可追溯</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 四视图单视角匹配，避免侧背面强行拉回正脸</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 同一主角单格自由换装，保留发色与配饰</li>
             </ul>
             <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('characters')">
               <span>去配置角色参考</span>
-              <span class="lp-btn-arrow" aria-hidden="true">→</span>
+              <ArrowRight :size="16" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
             </button>
           </div>
 
@@ -764,12 +785,13 @@ onBeforeUnmount(() => {
             <h2>关键道具稳住外形，<br>遮挡与可见逐格精准可控</h2>
             <p>把银杏道场景、复古相机等核心道具登记为项目锚定资产。每格自由勾选可见（VISIBLE）或遮挡（OCCLUDED），被遮挡道具只保留记录不发给模型，防止背影镜头画穿帮。</p>
             <ul>
-              <li><span class="lp-check-badge">✓</span> 每格最多绑定 3 项场景/道具参考</li>
-              <li><span class="lp-check-badge">✓</span> 显式遮挡开关，解决背影误画胸前道具</li>
-              <li><span class="lp-check-badge">✓</span> 采用图自动留存生成当时的参考快照</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 每格最多绑定 3 项场景/道具参考</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 显式遮挡开关，解决背影误画胸前道具</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 采用图自动留存生成当时的参考快照</li>
             </ul>
             <button type="button" class="lp-btn lp-btn-outline" @click="goStudio('storyboard')">
-              <span>查看分镜锚定控制 →</span>
+              <span>查看分镜锚定控制</span>
+              <ArrowRight :size="15" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
             </button>
           </div>
 
@@ -820,13 +842,13 @@ onBeforeUnmount(() => {
             <h2>改对白不重绘画面，<br>高清 PNG 与多页 PDF 一键成片</h2>
             <p>不赌模型把中文画对。台词、旁白与音效由应用独立排版在画外下方，下方输入框可直接试改台词，感受零等待、零扣费的实时排版。</p>
             <ul>
-              <li><span class="lp-check-badge">✓</span> 随时修改台词、说话人与气泡顺序，不发起生图请求</li>
-              <li><span class="lp-check-badge">✓</span> 浏览器零依赖导出高清长条/分页 PNG 与 L2R/R2L 多页 PDF</li>
-              <li><span class="lp-check-badge">✓</span> 完整 .zip 备份包一键迁移全部图片与草稿</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 随时修改台词、说话人与气泡顺序，不发起生图请求</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 浏览器零依赖导出高清长条/分页 PNG 与 L2R/R2L 多页 PDF</li>
+              <li><span class="lp-check-badge" aria-hidden="true"><Check :size="13" :stroke-width="2.6" /></span> 完整 .zip 备份包一键迁移全部图片与草稿</li>
             </ul>
             <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('reader')">
               <span>体验沉浸阅读与导出</span>
-              <span class="lp-btn-arrow" aria-hidden="true">→</span>
+              <ArrowRight :size="16" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
             </button>
           </div>
 
@@ -896,7 +918,7 @@ onBeforeUnmount(() => {
                   <strong>{{ card.title }}</strong>
                   <span>{{ card.styleName }}</span>
                 </div>
-                <span aria-hidden="true">↗</span>
+                <ArrowUpRight :size="16" :stroke-width="2" class="lp-gallery-arrow" aria-hidden="true" />
               </div>
             </button>
           </div>
@@ -922,7 +944,7 @@ onBeforeUnmount(() => {
                   <strong>{{ card.title }}</strong>
                   <span>{{ card.styleName }}</span>
                 </div>
-                <span aria-hidden="true">↗</span>
+                <ArrowUpRight :size="16" :stroke-width="2" class="lp-gallery-arrow" aria-hidden="true" />
               </div>
             </button>
           </div>
@@ -952,7 +974,9 @@ onBeforeUnmount(() => {
               @click="toggleFaq(idx)"
             >
               <span>{{ item.q }}</span>
-              <span class="lp-faq-chevron" aria-hidden="true">▾</span>
+              <span class="lp-faq-chevron" aria-hidden="true">
+                <ChevronDown :size="15" :stroke-width="2.2" />
+              </span>
             </button>
             <div class="lp-faq-body">
               <div>
@@ -972,7 +996,7 @@ onBeforeUnmount(() => {
         <div class="lp-cta-actions">
           <button type="button" class="lp-btn lp-btn-primary lp-btn-lg" @click="goStudio('story')">
             <span>立即进入创作工作台</span>
-            <span class="lp-btn-arrow" aria-hidden="true">→</span>
+            <ArrowRight :size="17" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>
           <button type="button" class="lp-btn lp-btn-glass lp-btn-lg" @click="goStudio('reader')">
             <span>直接试读 8 格样片</span>
@@ -1014,7 +1038,9 @@ onBeforeUnmount(() => {
       <template v-if="lightboxCard">
         <div class="lp-lightbox-head">
           <h3>{{ lightboxCard.title }}</h3>
-          <button type="button" class="lp-lightbox-close" aria-label="关闭预览" @click="closeLightbox">✕</button>
+          <button type="button" class="lp-lightbox-close" aria-label="关闭预览" @click="closeLightbox">
+            <X :size="18" :stroke-width="2" aria-hidden="true" />
+          </button>
         </div>
         <img class="lp-lightbox-img" :src="lightboxCard.src" :alt="lightboxCard.title">
         <div class="lp-lightbox-foot">
@@ -1024,7 +1050,8 @@ onBeforeUnmount(() => {
             class="lp-btn lp-btn-primary"
             @click="closeLightbox(); emit('enter-studio', { stylePreset: lightboxCard.stylePreset, readingPreset: lightboxCard.readingPreset, step: 'story' })"
           >
-            <span>用同款画风开始创作 →</span>
+            <span>用同款画风开始创作</span>
+            <ArrowRight :size="16" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>
         </div>
       </template>
