@@ -838,24 +838,18 @@
   color: var(--wb-ink);
 }
 
-.hub-status-pill {
-  font-size: 11.5px;
+.hub-status-text {
+  font-size: 13px;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #f0fdf4;
   color: #15803d;
-  border: 1px solid #bbf7d0;
 }
 
-.hub-status-pill.unsaved {
-  background: #fff7ed;
+.hub-status-text.unsaved {
   color: #c2410c;
-  border-color: #fed7aa;
 }
 
 .hub-current-brief {
-  font-size: 13.5px;
+  font-size: 14px;
   color: #475569;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -864,18 +858,9 @@
 }
 
 .hub-current-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.hub-current-meta span {
-  font-size: 12px;
+  font-size: 13.5px;
   color: #64748b;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .hub-current-actions {
@@ -1032,16 +1017,15 @@
   transform: scale(1.04);
 }
 
-.hub-style-tag {
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.72);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
+.hub-style-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hub-style-copy small {
+  font-size: 13px;
+  color: var(--wb-muted);
 }
 
 .hub-style-meta {
