@@ -51,8 +51,8 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', syncMode));
     :duration="4000"
     :visible-toasts="3"
     close-button
-    :theme="inStudio ? 'light' : 'dark'"
-    :toast-options="{ class: inStudio ? 'yx-sonner-toast yx-sonner-light' : 'yx-sonner-toast yx-sonner-dark' }"
+    theme="light"
+    :toast-options="{ class: 'yx-sonner-toast yx-sonner-light' }"
   />
   <Transition :name="viewTransition" mode="out-in">
     <div v-if="inStudio" key="studio" class="app-view-shell">

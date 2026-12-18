@@ -38,8 +38,8 @@ const filledPanels = computed(() =>
   props.draft.panels.filter(p => p.action.trim() && p.scene.trim() && p.narrative.trim()).length,
 );
 
-const activeStyleName = computed(
-  () => styleOptions.find(s => s.id === props.draft.stylePreset)?.name ?? '3D · 半写实二次元',
+const activeStyleName = computed(() =>
+  (styleOptions.find(s => s.id === props.draft.stylePreset)?.name ?? '3D 半写实二次元').replace(/\s*·\s*/g, ' '),
 );
 
 const activeReadingName = computed(
@@ -235,19 +235,16 @@ const supportCards = [
           <div class="hub-current-body">
             <div class="hub-current-title-row">
               <strong>《{{ draft.title || '未命名漫画' }}》</strong>
-              <span class="hub-status-pill" :class="{ unsaved: dirty }">
+              <span class="hub-status-text" :class="{ unsaved: dirty }">
                 {{ dirty ? '未保存修改' : saveLabel }}
               </span>
             </div>
             <p class="hub-current-brief">
               {{ draft.storyBrief || '写下你的故事梗概，让角色走进每一格画面。' }}
             </p>
-            <div class="hub-current-meta">
-              <span>{{ activeStyleName }}</span>
-              <span>{{ activeReadingName }}</span>
-              <span>{{ draft.characters.length }} 位角色</span>
-              <span>{{ filledPanels }} / {{ draft.panels.length }} 格已填写</span>
-            </div>
+            <p class="hub-current-meta">
+              {{ activeStyleName }} · {{ activeReadingName }} · {{ draft.characters.length }} 位角色 · {{ filledPanels }} / {{ draft.panels.length }} 格已填写
+            </p>
           </div>
           <div class="hub-current-actions">
             <button type="button" class="wb-button primary" @click="emit('navigate', 'storyboard')">
@@ -350,10 +347,12 @@ const supportCards = [
           >
             <div class="hub-style-thumb">
               <img :src="style.image" :alt="style.name" loading="lazy" decoding="async">
-              <span class="hub-style-tag">{{ style.tag }}</span>
             </div>
             <div class="hub-style-meta">
-              <strong>{{ style.name }}</strong>
+              <span class="hub-style-copy">
+                <strong>{{ style.name }}</strong>
+                <small>{{ style.tag }}</small>
+              </span>
               <Icon name="arrowUpRight" :size="15" />
             </div>
           </button>
