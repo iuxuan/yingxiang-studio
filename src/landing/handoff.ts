@@ -14,7 +14,9 @@ let pendingSeed: StudioLaunchSeed | null = null;
 
 export function isStudioHash(hash: string): boolean {
   const normalized = (hash || '').trim().toLowerCase();
-  return normalized === '#comic' || normalized.startsWith('#comic/');
+  return normalized === '#dashboard'
+    || normalized === '#comic'
+    || normalized.startsWith('#comic/');
 }
 
 export function studioStepFromHash(hash: string, fallback: Step = 'characters'): Step {

@@ -60,6 +60,24 @@ function turn(offset: number) {
   slider.value?.zoom.out();
   if (offset > 0) slider.value?.slideNext(); else slider.value?.slidePrev();
 }
+function jumpToPanel(panelId: string) {
+  if (strip.value) {
+    host.value?.querySelector<HTMLElement>(`[data-panel-id="${panelId}"]`)?.scrollIntoView({
+      behavior: reducedMotion.value ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    emit('progress', panelId);
+    return;
+  }
+  const idx = units.value.findIndex(unit => unit.some(page => page.panels.some(panel => panel.id === panelId)));
+  if (idx >= 0) {
+    slider.value?.zoom.out();
+    slider.value?.slideTo(idx);
+    unitIndex.value = idx;
+    emit('progress', panelId);
+  }
+}
+defineExpose({ jumpToPanel });
 watch(() => props.blocked, updateKeyboard);
 watch([() => props.draft.id, () => props.draft.format, () => props.draft.direction, columns], () => { unitIndex.value = resumeIndex(); scale.value = 1; });
 watch(fit, async () => { slider.value?.zoom.out(); await nextTick(); slider.value?.update(); });

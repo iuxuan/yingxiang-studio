@@ -176,9 +176,9 @@ function toggleFaq(index: number) {
   openFaqIdx.value = openFaqIdx.value === index ? null : index;
 }
 
-function goStudio(step: Step = 'characters') {
+function goStudio(step?: Step) {
   mobileMenuOpen.value = false;
-  emit('enter-studio', { step });
+  emit('enter-studio', step ? { step } : undefined);
 }
 
 function openAuthDialog() {
@@ -273,7 +273,7 @@ onBeforeUnmount(() => {
           >
             {{ auth.state.user.username }}
           </button>
-          <button type="button" class="lp-btn lp-btn-primary lp-nav-cta" @click="goStudio('characters')">
+          <button type="button" class="lp-btn lp-btn-primary lp-nav-cta" @click="goStudio()">
             <span>{{ auth.state.user ? '进入工作台' : '开始创作' }}</span>
             <ArrowRight :size="15" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
           <button type="button" class="lp-btn lp-btn-glass" @click="openAuthDialog">
             {{ auth.state.user ? auth.state.user.username : '账号登录' }}
           </button>
-          <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('characters')">
+          <button type="button" class="lp-btn lp-btn-primary" @click="goStudio()">
             <span>进入工作台</span>
             <ArrowRight :size="16" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>
@@ -363,7 +363,7 @@ onBeforeUnmount(() => {
           </p>
 
           <div class="lp-hero-ctas">
-            <button type="button" class="lp-btn lp-btn-primary lp-btn-lg" @click="goStudio('story')">
+            <button type="button" class="lp-btn lp-btn-primary lp-btn-lg" @click="goStudio()">
               <span>开始创作你的第一话</span>
               <ArrowRight :size="17" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
             </button>
@@ -994,7 +994,7 @@ onBeforeUnmount(() => {
         <h2>准备好画出你的第一话了吗？</h2>
         <p>无需绘画基础。先在访客空间免费编排角色与分镜，登录后可云端保存项目并一键调用真实画风生成。</p>
         <div class="lp-cta-actions">
-          <button type="button" class="lp-btn lp-btn-primary lp-btn-lg" @click="goStudio('story')">
+          <button type="button" class="lp-btn lp-btn-primary lp-btn-lg" @click="goStudio()">
             <span>立即进入创作工作台</span>
             <ArrowRight :size="17" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>
