@@ -182,7 +182,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
     const result = await remote.exportBackup(remote.state.id);
     if (!result) return;
     downloadBlob(result.blob, result.filename);
-    message.value = '已下载完整项目备份包（含草稿、角色版本、参考图、分镜图片与 SHA-256 清单）。';
+    message.value = '已下载完整项目备份包（含剧本与全部图片资源）。';
   }
   async function importBackupZip(file: File) {
     if (!remote || remote.state.busy) return false;
@@ -208,7 +208,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   }
   async function deleteSavedProject(id: string, title: string) {
     if (!remote || remote.state.busy) return false;
-    if (!window.confirm(`确认删除《${title || '未命名漫画'}》？将从当前账号的数据库与本机磁盘永久删除项目、角色参考照、场景道具图及未复用的分镜图片，无法撤销。`)) return false;
+    if (!window.confirm(`确认删除《${title || '未命名漫画'}》？删除后该项目及关联图片将无法恢复。`)) return false;
     const wasCurrent = remote.state.id === id;
     storageWarning.value = '';
     const report = await remote.removeProject(id);
@@ -267,7 +267,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   }
   function speakerName(id: string | null) { return draft.value.characters.find(c => c.id === id)?.name || '旁白 / 文字'; }
   function beforeUnload(event: BeforeUnloadEvent) { if (unsavedEdits.value) { event.preventDefault(); event.returnValue = ''; } }
-  function keySave(event: KeyboardEvent) { if (active && (event.metaKey || event.ctrlKey) && event.key === 's') { event.preventDefault(); save(); } }
+  function keySave(event: KeyboardEvent) { if (active && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); void save(); } }
   window.addEventListener('hashchange', syncRoute); window.addEventListener('beforeunload', beforeUnload); window.addEventListener('keydown', keySave);
   onBeforeUnmount(() => { remote?.dispose(); window.removeEventListener('hashchange', syncRoute); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keySave); });
   return { projects, saving, saveLabel, error, hasLocalDraft, importLocalDraft, openProject, refreshProjects: (more = false) => remote?.state.initialized ? remote.refresh(more) : initializeProjects(), draft, dirty, unsavedEdits, storageWarning, message, selectedId, selected, selectedIndex, characterId, characterIndex, character, warnings,

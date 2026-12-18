@@ -161,16 +161,37 @@
 }
 
 .reader-format-tabs {
-  display: inline-flex;
+  --fmt-count: 3;
+  --fmt-idx: 0;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(var(--fmt-count), minmax(0, 1fr));
   align-items: center;
   padding: 3px;
   background: #f1f5f9;
   border: 1px solid #e2e8f0;
   border-radius: 999px;
-  gap: 3px;
+  isolation: isolate;
+}
+
+.reader-format-glider {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--fmt-count));
+  border-radius: 999px;
+  background: #f25c19;
+  box-shadow: 0 2px 8px -2px rgba(242, 92, 25, 0.45);
+  transform: translate3d(calc(var(--fmt-idx) * 100%), 0, 0);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+  pointer-events: none;
 }
 
 .reader-format-tabs button {
+  position: relative;
+  z-index: 1;
   padding: 5px 14px;
   min-height: 30px;
   color: #475569;
@@ -178,18 +199,42 @@
   font-weight: 600;
   border-radius: 999px;
   white-space: nowrap;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  text-align: center;
+  transition: color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reader-format-tabs button[aria-pressed='true'] {
-  background: #f25c19;
   color: #ffffff;
-  box-shadow: 0 2px 8px -2px rgba(242, 92, 25, 0.45);
 }
 
 .reader-format-tabs button:hover:not([aria-pressed='true']) {
   color: #0f172a;
-  background: rgba(255, 255, 255, 0.7);
+}
+
+.reader-review-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.reader-mode-fade-enter-active,
+.reader-mode-fade-leave-active {
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reader-mode-fade-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+}
+
+.reader-mode-fade-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -6px, 0);
+}
+
+.comic-page-swiper > .swiper-wrapper {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 .reader-header-actions {
@@ -393,10 +438,11 @@
 }
 
 .chapter-heading h1 {
-  font-family: 'Songti SC', 'STSong', serif;
-  font-size: clamp(24px, 2.8vw, 34px);
-  line-height: 1.45;
-  font-weight: 700;
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: clamp(25px, 2.8vw, 35px);
+  line-height: 1.4;
+  font-weight: 900;
+  letter-spacing: -0.02em;
   margin: 12px 0 8px;
   overflow-wrap: anywhere;
 }
@@ -723,8 +769,10 @@
 }
 
 .af-inspector-head h2 {
-  font-size: 20px;
-  font-weight: 700;
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
   color: #0f172a;
   line-height: 1.35;
   overflow-wrap: anywhere;

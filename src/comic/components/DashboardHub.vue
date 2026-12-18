@@ -208,10 +208,7 @@ const supportCards = [
       <!-- Current Active Work Card -->
       <section class="hub-section" aria-labelledby="hub-current-heading">
         <div class="hub-section-head">
-          <div>
-            <h2 id="hub-current-heading">继续当前作品</h2>
-            <p>一键回到上次编辑的进度，或在阅读器中预览成片。</p>
-          </div>
+          <h2 id="hub-current-heading">继续当前作品</h2>
           <button type="button" class="hub-text-link" @click="emit('openProjects')">
             <span>管理全部作品</span>
             <Icon name="chevron" :size="14" />
@@ -277,10 +274,7 @@ const supportCards = [
       <!-- Group 1: Create -->
       <section class="hub-section" aria-labelledby="hub-create-heading">
         <div class="hub-section-head">
-          <div>
-            <h2 id="hub-create-heading">创作</h2>
-            <p>开始新的短篇漫画、编排分镜或导出成片。</p>
-          </div>
+          <h2 id="hub-create-heading">创作</h2>
         </div>
         <div class="hub-bento-grid">
           <button
@@ -304,10 +298,7 @@ const supportCards = [
       <!-- Group 2: Library -->
       <section class="hub-section" aria-labelledby="hub-library-heading">
         <div class="hub-section-head">
-          <div>
-            <h2 id="hub-library-heading">资产库</h2>
-            <p>管理角色多视角参考、场景道具与画风配置。</p>
-          </div>
+          <h2 id="hub-library-heading">资产库</h2>
         </div>
         <div class="hub-bento-grid">
           <button
@@ -362,10 +353,7 @@ const supportCards = [
       <!-- Group 4: Support & Resources -->
       <section class="hub-section" aria-labelledby="hub-support-heading">
         <div class="hub-section-head">
-          <div>
-            <h2 id="hub-support-heading">支持与工具</h2>
-            <p>新手指南、草稿备份与账号管理。</p>
-          </div>
+          <h2 id="hub-support-heading">支持与工具</h2>
         </div>
         <div class="hub-bento-grid">
           <button

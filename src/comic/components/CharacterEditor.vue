@@ -14,14 +14,26 @@ const emit = defineEmits<{
   selectPanel: [id: string];
 }>();
 
-const tab = ref('core');
-const campusLead = computed(() => (props.index === 0 ? props.draft.samplePreset : undefined));
 const tabs = [
   { id: 'core', label: '核心设定' },
   { id: 'appearance', label: '外观与造型' },
   { id: 'relations', label: '角色关系' },
   { id: 'notes', label: '制作备注' },
-];
+] as const;
+type TabId = typeof tabs[number]['id'];
+
+const tab = ref<TabId>('core');
+const tabSlideDir = ref<'af-editor-next' | 'af-editor-prev'>('af-editor-next');
+const activeTabIdx = computed(() => Math.max(0, tabs.findIndex(item => item.id === tab.value)));
+
+function switchTab(nextId: TabId) {
+  if (nextId === tab.value) return;
+  const nextIdx = tabs.findIndex(item => item.id === nextId);
+  tabSlideDir.value = nextIdx > activeTabIdx.value ? 'af-editor-next' : 'af-editor-prev';
+  tab.value = nextId;
+}
+
+const campusLead = computed(() => (props.index === 0 ? props.draft.samplePreset : undefined));
 const details = computed(() => props.character.details!);
 const partner = computed(() => props.draft.characters[props.index === 0 ? 1 : 0]!);
 const sharedPanels = computed(() =>
@@ -36,14 +48,14 @@ const referenceLabels = computed(() => (props.draft.samplePreset
   : props.index === 0 ? ['头像', '侧面', '背面', '全身'] : ['头像', '侧面', '坐姿', '动态']));
 const traitsInput = ref<HTMLInputElement | null>(null);
 function editTraits() {
-  tab.value = 'appearance';
+  switchTab('appearance');
   setTimeout(() => traitsInput.value?.focus(), 0);
 }
 </script>
 
 <template>
   <section class="character-detail" aria-label="角色详情编辑">
-    <!-- Top Horizontal Cast Switcher + Panel Appearance Pills (Replaces narrow left sidebar) -->
+    <!-- Top Horizontal Cast Switcher + Panel Appearance Pills -->
     <div class="cast-switcher-bar">
       <div class="cast-pills" role="tablist" aria-label="选择编辑角色">
         <button
@@ -83,12 +95,11 @@ function editTraits() {
     <header class="character-identity">
       <button class="identity-portrait" :aria-label="`查看${character.name}的预设头像`" @click="emit('reference', index * 4)">
         <AssetTile :preset="draft.samplePreset" :index="index * 4" :label="`${character.name}的预设样例头像`" portrait />
-        <span>样例造型</span>
       </button>
       <div class="identity-copy">
         <div class="identity-title">
           <h1>{{ character.name || '未命名角色' }}</h1>
-          <span class="orange-tag">{{ index === 0 ? '主角' : '重要伙伴' }}</span>
+          <span class="identity-role-label">{{ index === 0 ? '主角' : '重要伙伴' }}</span>
         </div>
         <p class="identity-meta">
           {{ details.occupation || '身份待设定' }}<span>·</span>{{ details.age ? `${details.age} 岁` : '年龄未设定' }}<span>·</span>{{ details.gender }}
@@ -105,114 +116,124 @@ function editTraits() {
       </div>
     </header>
 
-    <nav class="editor-tabs" aria-label="角色设定分类">
+    <nav
+      class="editor-tabs"
+      aria-label="角色设定分类"
+      :style="{ '--char-tab-count': tabs.length, '--char-tab-idx': activeTabIdx }"
+    >
       <button
         v-for="item in tabs"
         :key="item.id"
+        type="button"
         :aria-pressed="tab === item.id"
         :class="{ active: tab === item.id }"
-        @click="tab = item.id"
+        @click="switchTab(item.id)"
       >
         {{ item.label }}
       </button>
+      <span class="editor-tabs-glider" aria-hidden="true" />
     </nav>
 
     <div class="character-tab-content">
-      <CharacterAnchor :character="character" :project-id="draft.id" :campus-lead="campusLead" @configure="tab = 'appearance'" />
+      <CharacterAnchor :character="character" :project-id="draft.id" :campus-lead="campusLead" @configure="switchTab('appearance')" />
 
-      <div v-if="tab === 'core'" class="character-core-grid">
-        <div class="core-form">
-          <h2>基础信息</h2>
-          <div class="basic-information">
-            <label><span>全名 <em>*</em></span><input v-model="character.name" maxlength="40" placeholder="角色姓名"></label>
-            <label>年龄<input v-model="details.age" maxlength="20" placeholder="未设定"></label>
-            <label>性别<select v-model="details.gender"><option>未设定</option><option>男</option><option>女</option><option>不适用</option></select></label>
-            <label>身份 / 职业<input v-model="details.occupation" maxlength="80" placeholder="身份 / 职业"></label>
-          </div>
-          <label>
-            一句话定位
-            <textarea v-model="details.summary" rows="2" maxlength="120" placeholder="TA 是怎样的人，在故事里扮演怎样的角色？" />
-            <small class="input-count">{{ details.summary.length }} / 120</small>
-          </label>
-          <label>
-            详细设定
-            <textarea v-model="details.backstory" class="backstory-input" rows="4" maxlength="1200" placeholder="记录性格、过去和动机，让角色的行动有据可循。" />
-            <small class="input-count">{{ details.backstory.length }} / 1200</small>
-          </label>
-        </div>
-
-        <aside class="relationship-card">
-          <div class="mini-section-heading">
-            <h2><Icon name="people" :size="15" />角色关系</h2>
-            <button @click="tab = 'relations'">查看 <Icon name="chevron" :size="12" /></button>
-          </div>
-          <div class="relationship-diagram">
-            <div class="relation-node primary">
-              <AssetTile :preset="draft.samplePreset" :index="index * 4" :label="character.name" portrait />
-              <strong>{{ character.name || '主角' }}</strong>
-              <span>当前角色</span>
+      <Transition :name="tabSlideDir" mode="out-in">
+        <div v-if="tab === 'core'" key="tab-core" class="character-core-grid">
+          <div class="core-form">
+            <h2>基础信息</h2>
+            <div class="basic-information">
+              <label><span>全名 <em>*</em></span><input v-model="character.name" maxlength="40" placeholder="角色姓名"></label>
+              <label>年龄<input v-model="details.age" maxlength="20" placeholder="未设定"></label>
+              <label>性别<select v-model="details.gender"><option>未设定</option><option>男</option><option>女</option><option>不适用</option></select></label>
+              <label>身份 / 职业<input v-model="details.occupation" maxlength="80" placeholder="身份 / 职业"></label>
             </div>
-            <span class="relation-line" aria-hidden="true" />
-            <span class="relation-label">同场互动</span>
-            <div class="relation-node secondary">
-              <AssetTile :preset="draft.samplePreset" :index="(index === 0 ? 1 : 0) * 4" :label="partner.name" portrait />
-              <strong>{{ partner.name || '伙伴' }}</strong>
-              <span>共同出场 {{ sharedPanels }} 格</span>
-            </div>
+            <label>
+              一句话定位
+              <textarea v-model="details.summary" rows="2" maxlength="120" placeholder="TA 是怎样的人，在故事里扮演怎样的角色？" />
+              <small class="input-count">{{ details.summary.length }} / 120</small>
+            </label>
+            <label>
+              详细设定
+              <textarea v-model="details.backstory" class="backstory-input" rows="4" maxlength="1200" placeholder="记录性格、过去和动机，让角色的行动有据可循。" />
+              <small class="input-count">{{ details.backstory.length }} / 1200</small>
+            </label>
           </div>
-        </aside>
-      </div>
 
-      <div v-else-if="tab === 'appearance'" class="appearance-form">
-        <div class="section-heading"><h2>外观与造型</h2><span>保持全话人物辨识度</span></div>
-        <label>外观设定<textarea v-model="character.appearance" rows="3" maxlength="500" /></label>
-        <label>辨识特征<input ref="traitsInput" v-model="character.traits" maxlength="300" placeholder="用顿号分隔，例如：圆眼镜、短黑发"></label>
-        <label>服装与配色<textarea v-model="character.costume" rows="3" maxlength="300" /></label>
-      </div>
-
-      <div v-else-if="tab === 'relations'" class="relations-detail">
-        <h2>角色关系</h2>
-        <div class="relation-summary">
-          <AssetTile :preset="draft.samplePreset" :index="index * 4" :label="character.name" portrait />
-          <span>{{ character.name }} <Icon name="people" :size="16" /></span>
-          <AssetTile :preset="draft.samplePreset" :index="(index === 0 ? 1 : 0) * 4" :label="partner.name" portrait />
-          <span>{{ partner.name }}</span>
+          <aside class="relationship-card">
+            <div class="mini-section-heading">
+              <h2><Icon name="people" :size="15" />角色关系</h2>
+              <button type="button" @click="switchTab('relations')">详情 <Icon name="chevron" :size="12" /></button>
+            </div>
+            <div class="relationship-diagram">
+              <div class="relation-node primary">
+                <AssetTile :preset="draft.samplePreset" :index="index * 4" :label="character.name" portrait />
+                <strong>{{ character.name || '主角' }}</strong>
+                <span>当前角色</span>
+              </div>
+              <span class="relation-line" aria-hidden="true" />
+              <span class="relation-label">同场互动</span>
+              <div class="relation-node secondary">
+                <AssetTile :preset="draft.samplePreset" :index="(index === 0 ? 1 : 0) * 4" :label="partner.name" portrait />
+                <strong>{{ partner.name || '伙伴' }}</strong>
+                <span>共同出场 {{ sharedPanels }} 格</span>
+              </div>
+            </div>
+          </aside>
         </div>
-        <p>两位角色在 <strong>{{ sharedPanels }}</strong> 格分镜中共同出现。</p>
-        <div class="related-panel-chips">
-          <span
-            v-for="(panel, panelIndex) in draft.panels"
-            :key="panel.id"
-            :class="{ together: panel.characterIds.includes(character.id) && panel.characterIds.includes(partner.id) }"
-          >
-            {{ String(panelIndex + 1).padStart(2, '0') }}
-          </span>
-        </div>
-        <label>关系备注<textarea v-model="details.notes" rows="5" maxlength="1200" placeholder="例如：彼此陪伴，起初不善表达，结尾用一个动作回应。" /></label>
-      </div>
 
-      <div v-else class="notes-form">
-        <h2>制作备注</h2>
-        <label>
-          角色制作备注
-          <textarea v-model="details.notes" rows="8" maxlength="1200" placeholder="写下表情、动作、道具或对白方面需要保持的细节。" />
-        </label>
-      </div>
+        <div v-else-if="tab === 'appearance'" key="tab-appearance" class="appearance-pane">
+          <div class="appearance-form">
+            <div class="section-heading"><h2>外观与造型</h2><span>保持全话人物辨识度</span></div>
+            <label>外观设定<textarea v-model="character.appearance" rows="3" maxlength="500" /></label>
+            <label>辨识特征<input ref="traitsInput" v-model="character.traits" maxlength="300" placeholder="用顿号分隔，例如：圆眼镜、短黑发"></label>
+            <label>服装与配色<textarea v-model="character.costume" rows="3" maxlength="300" /></label>
+          </div>
 
-      <LocalReferencePreview v-show="tab === 'appearance'" :character="character" :project-id="draft.id" :project-saved="projectSaved" :campus-lead="campusLead" />
+          <LocalReferencePreview :character="character" :project-id="draft.id" :project-saved="projectSaved" :campus-lead="campusLead" />
 
-      <section class="reference-gallery">
-        <div class="mini-section-heading">
-          <h2><Icon name="layers" :size="15" />造型参考</h2>
-          <span>{{ referenceLabels.join(' · ') }}</span>
+          <section class="reference-gallery">
+            <div class="mini-section-heading">
+              <h2><Icon name="layers" :size="15" />内置造型样例</h2>
+              <span>{{ referenceLabels.join(' · ') }}</span>
+            </div>
+            <div class="reference-tiles">
+              <button v-for="n in 4" :key="n" type="button" :aria-label="`查看参考 ${n}`" @click="emit('reference', index * 4 + n - 1)">
+                <AssetTile :preset="draft.samplePreset" :index="index * 4 + n - 1" :label="`角色样例参考 ${n}`" />
+                <span>{{ referenceLabels[n - 1] }}</span>
+              </button>
+            </div>
+          </section>
         </div>
-        <div class="reference-tiles">
-          <button v-for="n in 4" :key="n" :aria-label="`查看参考 ${n}`" @click="emit('reference', index * 4 + n - 1)">
-            <AssetTile :preset="draft.samplePreset" :index="index * 4 + n - 1" :label="`角色样例参考 ${n}`" />
-            <span>{{ referenceLabels[n - 1] }}</span>
-          </button>
+
+        <div v-else-if="tab === 'relations'" key="tab-relations" class="relations-detail">
+          <h2>角色关系</h2>
+          <div class="relation-summary">
+            <AssetTile :preset="draft.samplePreset" :index="index * 4" :label="character.name" portrait />
+            <span>{{ character.name }} <Icon name="people" :size="16" /></span>
+            <AssetTile :preset="draft.samplePreset" :index="(index === 0 ? 1 : 0) * 4" :label="partner.name" portrait />
+            <span>{{ partner.name }}</span>
+          </div>
+          <p>两位角色在 <strong>{{ sharedPanels }}</strong> 格分镜中共同出现。</p>
+          <div class="related-panel-chips">
+            <span
+              v-for="(panel, panelIndex) in draft.panels"
+              :key="panel.id"
+              :class="{ together: panel.characterIds.includes(character.id) && panel.characterIds.includes(partner.id) }"
+            >
+              {{ String(panelIndex + 1).padStart(2, '0') }}
+            </span>
+          </div>
+          <label>关系备注<textarea v-model="details.notes" rows="5" maxlength="1200" placeholder="例如：彼此陪伴，起初不善表达，结尾用一个动作回应。" /></label>
         </div>
-      </section>
+
+        <div v-else key="tab-notes" class="notes-form">
+          <h2>制作备注</h2>
+          <label>
+            角色制作备注
+            <textarea v-model="details.notes" rows="8" maxlength="1200" placeholder="写下表情、动作、道具或对白方面需要保持的细节。" />
+          </label>
+        </div>
+      </Transition>
     </div>
 
     <footer class="character-editor-footer">

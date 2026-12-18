@@ -2,8 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   ArrowRight,
+  Check,
   ChevronDown,
   Menu,
+  MoveHorizontal,
   X,
 } from '@lucide/vue';
 import AccountMenu from '../auth/AccountMenu.vue';
@@ -29,55 +31,163 @@ const emit = defineEmits<{
 const auth = useAuth();
 const accountMenu = ref<InstanceType<typeof AccountMenu> | null>(null);
 const lightboxDialog = ref<HTMLDialogElement | null>(null);
+const rootEl = ref<HTMLElement | null>(null);
+const workbenchSelectArea = ref<HTMLElement | null>(null);
 
 const scrolled = ref(false);
 const mobileMenuOpen = ref(false);
+const jsReady = ref(false);
+const reducedMotion = ref(false);
 
-// Opening Hero Interactive Style Proof Stage
+// ============================================================================
+// Module 1: Hero Auto-Cycling 4-Style Reel + 3D Pointer Parallax
+// ============================================================================
 const activeStyleIdx = ref(0);
+const styleSlideDir = ref<'lp-slide-next' | 'lp-slide-prev'>('lp-slide-next');
+const heroPaused = ref(false);
+const heroCycleTick = ref(0);
 const activeStyle = computed(() => styleShowcases[activeStyleIdx.value] ?? styleShowcases[0]!);
+
+function selectHeroStyle(nextIdx: number) {
+  if (nextIdx === activeStyleIdx.value) return;
+  styleSlideDir.value = nextIdx > activeStyleIdx.value ? 'lp-slide-next' : 'lp-slide-prev';
+  activeStyleIdx.value = nextIdx;
+  heroCycleTick.value++;
+}
+
+const heroTilt = ref({ x: 0, y: 0 });
+function onStagePointerMove(event: PointerEvent) {
+  if (reducedMotion.value) return;
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const nx = (event.clientX - rect.left) / rect.width - 0.5;
+  const ny = (event.clientY - rect.top) / rect.height - 0.5;
+  heroTilt.value = { x: Number((-ny * 4.2).toFixed(2)), y: Number((nx * 5.2).toFixed(2)) };
+}
+function onStagePointerLeave() {
+  heroTilt.value = { x: 0, y: 0 };
+}
 
 const heroCompanionFrames: Record<StylePreset, { src: string; caption: string }> = {
   CN_COLOR_CLEARLINE: {
     src: '/assets/showcase/cn-page-3.jpg',
-    caption: '落日银杏道并肩收尾 · 国漫左到右彩页',
+    caption: '落日银杏道并肩收尾 · 左到右彩页',
   },
   KR_COLOR_WEBTOON: {
     src: '/assets/showcase/kr-strip-3.jpg',
-    caption: '情绪留白与转场收束 · 手机竖屏长条',
+    caption: '情绪留白与转场收尾 · 手机竖屏长条',
   },
   JP_MONO_TONE: {
     src: '/assets/showcase/jp-page-2.jpg',
-    caption: '纯黑白墨线与网点特写 · 日漫右到左分页',
+    caption: '黑白墨线与网点特写 · 右到左分页',
   },
   ANIME_3D: {
     src: '/assets/showcase/3d-page-2.jpg',
-    caption: '人物特征与复古相机锚定 · 3D 半写实',
+    caption: '人物特征与复古相机细节 · 立体光影',
   },
 };
 
 const activeCompanion = computed(() => heroCompanionFrames[activeStyle.value.id]);
 
-// Section 2: Interactive Prompt Workbench (Sumi Ink Band)
-const activePresetId = ref(promptPresets[0]!.id);
+// ============================================================================
+// Module 2: Sumi Ink Workbench — Cursor Spotlight, Streaming & Custom Popovers
+// ============================================================================
+const activePresetIdx = ref(0);
+const presetSlideDir = ref<'lp-slide-next' | 'lp-slide-prev'>('lp-slide-next');
 const sandboxPrompt = ref(promptPresets[0]!.prompt);
 const sandboxStyle = ref<StylePreset>(promptPresets[0]!.stylePreset);
 const sandboxReading = ref<ReadingPreset>(promptPresets[0]!.readingPreset);
+const openPopover = ref<'style' | 'reading' | null>(null);
+const wbSpot = ref({ x: '50%', y: '40%' });
+
+const readingOptions: { id: ReadingPreset; name: string; note: string }[] = [
+  { id: 'CN_PAGE', name: '国漫彩页（左到右翻页）', note: '双列或多格分页，适合常规画册阅读' },
+  { id: 'KR_STRIP', name: '韩漫条漫（竖屏长条）', note: '自动纵向留白，适合手机上下滑读' },
+  { id: 'JP_PAGE', name: '日漫页漫（右到左翻页）', note: '传统右翻格序，同格台词自然连读' },
+];
 
 const sandboxStyleMeta = computed(
   () => styleShowcases.find(s => s.id === sandboxStyle.value) ?? styleShowcases[0]!,
 );
+const sandboxReadingMeta = computed(
+  () => readingOptions.find(r => r.id === sandboxReading.value) ?? readingOptions[0]!,
+);
 
-function selectPromptPreset(presetId: string) {
-  const found = promptPresets.find(p => p.id === presetId);
+let streamRaf = 0;
+function stopPromptStream() {
+  if (streamRaf) {
+    cancelAnimationFrame(streamRaf);
+    streamRaf = 0;
+  }
+}
+
+function streamPromptText(target: string) {
+  stopPromptStream();
+  if (reducedMotion.value || typeof window === 'undefined') {
+    sandboxPrompt.value = target;
+    return;
+  }
+  const start = performance.now();
+  const duration = 300;
+  const tick = (now: number) => {
+    const progress = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - progress, 2.2);
+    const chars = Math.max(1, Math.round(target.length * eased));
+    sandboxPrompt.value = target.slice(0, chars);
+    if (progress < 1) {
+      streamRaf = requestAnimationFrame(tick);
+    } else {
+      sandboxPrompt.value = target;
+      streamRaf = 0;
+    }
+  };
+  streamRaf = requestAnimationFrame(tick);
+}
+
+function selectPromptPreset(idx: number) {
+  const found = promptPresets[idx];
   if (!found) return;
-  activePresetId.value = found.id;
-  sandboxPrompt.value = found.prompt;
+  if (idx !== activePresetIdx.value) {
+    presetSlideDir.value = idx > activePresetIdx.value ? 'lp-slide-next' : 'lp-slide-prev';
+  }
+  activePresetIdx.value = idx;
   sandboxStyle.value = found.stylePreset;
   sandboxReading.value = found.readingPreset;
+  streamPromptText(found.prompt);
+}
+
+function chooseSandboxStyle(id: StylePreset) {
+  const prevIdx = styleShowcases.findIndex(s => s.id === sandboxStyle.value);
+  const nextIdx = styleShowcases.findIndex(s => s.id === id);
+  if (nextIdx !== prevIdx) {
+    presetSlideDir.value = nextIdx > prevIdx ? 'lp-slide-next' : 'lp-slide-prev';
+  }
+  sandboxStyle.value = id;
+  openPopover.value = null;
+}
+
+function chooseSandboxReading(id: ReadingPreset) {
+  sandboxReading.value = id;
+  openPopover.value = null;
+}
+
+function togglePopover(which: 'style' | 'reading') {
+  openPopover.value = openPopover.value === which ? null : which;
+}
+
+function onWorkbenchMove(event: PointerEvent) {
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  wbSpot.value = {
+    x: `${Math.round(event.clientX - rect.left)}px`,
+    y: `${Math.round(event.clientY - rect.top)}px`,
+  };
 }
 
 function launchFromSandbox() {
+  stopPromptStream();
   emit('enter-studio', {
     storyBrief: sandboxPrompt.value.trim(),
     stylePreset: sandboxStyle.value,
@@ -86,75 +196,123 @@ function launchFromSandbox() {
   });
 }
 
-// Section 3: Character Turnaround & Outfit Consistency Interactive Stage
-type ConsistencyKey = 'orig' | 'knit' | 'left' | 'back';
-const consistencyMode = ref<ConsistencyKey>('orig');
+// ============================================================================
+// Module 3: Character Consistency — Live Interactive Curtain Wipe + 4-View Tabs
+// ============================================================================
+type ConsistencyKey = 'wipe' | 'front' | 'left' | 'back';
 const consistencyOptions: { id: ConsistencyKey; label: string; src: string; caption: string }[] = [
   {
-    id: 'orig',
-    label: '原服装正面',
+    id: 'wipe',
+    label: '换装拉帘',
     src: '/assets/showcase/outfit-orig.jpg',
-    caption: '同一角色设定下的标准黑白校服正面渲染',
+    caption: '左右移动滑杆实时比对：校服切换针织衫，五官、发色与月牙发夹分毫不差',
   },
   {
-    id: 'knit',
-    label: '单格换装',
-    src: '/assets/showcase/outfit-knit.jpg',
-    caption: '仅修改本格服装描写，发色、五官与月牙发夹保持一致',
+    id: 'front',
+    label: '正面基准',
+    src: '/assets/showcase/view-front.jpg',
+    caption: '正面招呼实测，人物神态与银杏街道光影自然融合',
   },
   {
     id: 'left',
     label: '左侧视角',
     src: '/assets/showcase/view-left.jpg',
-    caption: '自动匹配左侧参考图，侧脸轮廓与发型稳定衔接',
+    caption: '侧脸镜头自动取用左侧参考，轮廓与发型稳定衔接',
   },
   {
     id: 'back',
     label: '背面视角',
     src: '/assets/showcase/view-back.jpg',
-    caption: '背影镜头调用背面参考，服装细节与发尾自然连贯',
+    caption: '背影镜头取用背面参考，服装细节与发尾连贯',
   },
 ];
+const consistencyIdx = ref(0);
+const consistencySlideDir = ref<'lp-slide-next' | 'lp-slide-prev'>('lp-slide-next');
 const activeConsistency = computed(
-  () => consistencyOptions.find(o => o.id === consistencyMode.value) ?? consistencyOptions[0]!,
+  () => consistencyOptions[consistencyIdx.value] ?? consistencyOptions[0]!,
 );
 
-// Section 4A: Prop Visibility vs Occlusion Interactive Stage
-const propMode = ref<'visible' | 'occluded'>('visible');
+const wipePercent = ref(52);
+const wipeInteracting = ref(false);
+
+function selectConsistency(idx: number) {
+  if (idx === consistencyIdx.value) return;
+  consistencySlideDir.value = idx > consistencyIdx.value ? 'lp-slide-next' : 'lp-slide-prev';
+  consistencyIdx.value = idx;
+}
+
+function updateWipeFromEvent(event: PointerEvent) {
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const pct = ((event.clientX - rect.left) / rect.width) * 100;
+  wipePercent.value = Math.max(8, Math.min(92, Number(pct.toFixed(1))));
+}
+
+function onWipeEnter(event: PointerEvent) {
+  wipeInteracting.value = true;
+  updateWipeFromEvent(event);
+}
+
+function onWipeMove(event: PointerEvent) {
+  if (!wipeInteracting.value && event.pointerType === 'mouse') {
+    wipeInteracting.value = true;
+  }
+  if (wipeInteracting.value) {
+    updateWipeFromEvent(event);
+  }
+}
+
+function onWipeLeave() {
+  wipeInteracting.value = false;
+}
+
+// ============================================================================
+// Module 4A: Prop Continuity — 3D Overlapping 2-Card Interactive Deck
+// ============================================================================
 const propOptions: { id: 'visible' | 'occluded'; label: string; src: string; caption: string }[] = [
   {
     id: 'visible',
     label: '道具可见',
     src: '/assets/showcase/prop-visible.jpg',
-    caption: '勾选可见时自动带入复古相机参考，外形跨格一致',
+    caption: '正面特写自动参考同一台复古相机，跨格外观一致',
   },
   {
     id: 'occluded',
     label: '镜头遮挡',
     src: '/assets/showcase/prop-occluded.jpg',
-    caption: '背影行走标记遮挡后不强行拼入道具，避免画面穿帮',
+    caption: '背影行走标记遮挡后不再强行画出相机，画面自然不穿帮',
   },
 ];
-const activeProp = computed(
-  () => propOptions.find(o => o.id === propMode.value) ?? propOptions[0]!,
-);
+const propIdx = ref(0);
+const propPaused = ref(false);
+const activeProp = computed(() => propOptions[propIdx.value] ?? propOptions[0]!);
 
-// Section 4B: Studio Workflow Underline Tabs
-const activeStudioTabId = ref(studioFrameTabs[0]!.id);
+function selectProp(idx: number) {
+  propIdx.value = idx;
+}
+
+// ============================================================================
+// Module 4B: Studio Workflow Auto-Advancing Cinema Stage
+// ============================================================================
+const activeStudioIdx = ref(0);
+const studioSlideDir = ref<'lp-slide-next' | 'lp-slide-prev'>('lp-slide-next');
+const studioPaused = ref(false);
+const studioCycleTick = ref(0);
 const activeStudioTab = computed(
-  () => studioFrameTabs.find(t => t.id === activeStudioTabId.value) ?? studioFrameTabs[0]!,
+  () => studioFrameTabs[activeStudioIdx.value] ?? studioFrameTabs[0]!,
 );
 
-// Section 5: Curated Gallery Prints
-const galleryPrints = computed<GalleryCard[]>(() => [
-  galleryRowA[0]!,
-  galleryRowA[1]!,
-  galleryRowA[2]!,
-  galleryRowA[3]!,
-  galleryRowB[1]!,
-  galleryRowA[4]!,
-]);
+function selectStudioTab(idx: number) {
+  if (idx === activeStudioIdx.value) return;
+  studioSlideDir.value = idx > activeStudioIdx.value ? 'lp-slide-next' : 'lp-slide-prev';
+  activeStudioIdx.value = idx;
+  studioCycleTick.value++;
+}
 
+// ============================================================================
+// Module 5: Dual-Row Kinetic Marquee Gallery + Lightbox
+// ============================================================================
 const lightboxCard = ref<GalleryCard | null>(null);
 function openLightbox(card: GalleryCard) {
   lightboxCard.value = card;
@@ -165,7 +323,9 @@ function closeLightbox() {
   lightboxCard.value = null;
 }
 
-// Section 6: Editorial FAQ Accordion
+// ============================================================================
+// Module 6: Silky CSS-Grid FAQ Accordion
+// ============================================================================
 const openFaq = ref<number | null>(0);
 function toggleFaq(index: number) {
   openFaq.value = openFaq.value === index ? null : index;
@@ -191,18 +351,114 @@ function onScroll() {
   scrolled.value = window.scrollY > 18;
 }
 
+function onDocPointerDown(event: PointerEvent) {
+  if (
+    openPopover.value &&
+    workbenchSelectArea.value &&
+    event.target instanceof Node &&
+    !workbenchSelectArea.value.contains(event.target)
+  ) {
+    openPopover.value = null;
+  }
+}
+
+function onDocKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && openPopover.value) {
+    openPopover.value = null;
+  }
+}
+
+let revealObserver: IntersectionObserver | null = null;
+let heroTimer = 0;
+let studioTimer = 0;
+let propTimer = 0;
+let wipeRaf = 0;
+
 onMounted(() => {
   onScroll();
   window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('pointerdown', onDocPointerDown);
+  document.addEventListener('keydown', onDocKeyDown);
+
+  // Preload auto-cycling hero & studio frames so cross-dissolves never flash blank
+  for (const s of styleShowcases) {
+    const img1 = new Image();
+    img1.src = s.cardImage;
+    const img2 = new Image();
+    img2.src = heroCompanionFrames[s.id].src;
+  }
+  for (const t of studioFrameTabs) {
+    const img = new Image();
+    img.src = t.src;
+  }
+
+  reducedMotion.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reducedMotion.value) {
+    if ('IntersectionObserver' in window && rootEl.value) {
+      jsReady.value = true;
+      revealObserver = new IntersectionObserver(
+        entries => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              revealObserver?.unobserve(entry.target);
+            }
+          }
+        },
+        { threshold: 0.1, rootMargin: '0px 0px -32px 0px' },
+      );
+      rootEl.value.querySelectorAll('.lp-reveal').forEach(el => revealObserver?.observe(el));
+    }
+
+    heroTimer = window.setInterval(() => {
+      if (!heroPaused.value && !document.hidden) {
+        const next = (activeStyleIdx.value + 1) % styleShowcases.length;
+        styleSlideDir.value = 'lp-slide-next';
+        activeStyleIdx.value = next;
+        heroCycleTick.value++;
+      }
+    }, 4800);
+
+    studioTimer = window.setInterval(() => {
+      if (!studioPaused.value && !document.hidden) {
+        const next = (activeStudioIdx.value + 1) % studioFrameTabs.length;
+        studioSlideDir.value = 'lp-slide-next';
+        activeStudioIdx.value = next;
+        studioCycleTick.value++;
+      }
+    }, 5000);
+
+    propTimer = window.setInterval(() => {
+      if (!propPaused.value && !document.hidden) {
+        propIdx.value = propIdx.value === 0 ? 1 : 0;
+      }
+    }, 5400);
+
+    const animateWipe = (now: number) => {
+      if (!wipeInteracting.value && consistencyIdx.value === 0 && !document.hidden) {
+        wipePercent.value = Number((50 + Math.sin(now / 1150) * 20).toFixed(1));
+      }
+      wipeRaf = requestAnimationFrame(animateWipe);
+    };
+    wipeRaf = requestAnimationFrame(animateWipe);
+  }
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll);
+  document.removeEventListener('pointerdown', onDocPointerDown);
+  document.removeEventListener('keydown', onDocKeyDown);
+  revealObserver?.disconnect();
+  stopPromptStream();
+  if (heroTimer) clearInterval(heroTimer);
+  if (studioTimer) clearInterval(studioTimer);
+  if (propTimer) clearInterval(propTimer);
+  if (wipeRaf) cancelAnimationFrame(wipeRaf);
 });
 </script>
 
 <template>
-  <div class="lp-editorial">
+  <div ref="rootEl" class="lp-editorial" :class="{ 'js-ready': jsReady }">
     <!-- Borderless Header Bleeding Over y = 0 -->
     <header class="lp-nav" :class="{ scrolled }">
       <div class="lp-nav-inner">
@@ -273,10 +529,12 @@ onBeforeUnmount(() => {
     </div>
 
     <main>
-      <!-- 1. Centered Monumental Headline + Wide Interactive Comic Proof Stage -->
+      <!-- 1. Monumental Sculpted Serif Headline + Auto-Playing 3D Parallax Manga Stage -->
       <section id="top" class="lp-hero">
         <div class="lp-hero-header">
-          <h1 class="lp-hero-title">让每个人成为自己漫画的主角</h1>
+          <h1 class="lp-hero-title">
+            <span class="lp-title-phrase">让每个人成为</span><span class="lp-title-phrase lp-title-accent">自己漫画的主角</span>
+          </h1>
           <p class="lp-hero-subtitle">
             写下故事梗概，锁定角色四视图与独立对白层，一键导出高清彩页与条漫。
           </p>
@@ -287,9 +545,26 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Wide Interactive Manga Proof Stage Visible Above the Fold -->
-        <div class="lp-stage-wrap">
+        <div
+          class="lp-stage-wrap"
+          @mouseenter="heroPaused = true"
+          @mouseleave="heroPaused = false; onStagePointerLeave()"
+          @pointermove="onStagePointerMove"
+        >
           <div class="lp-stage-toolbar">
-            <div class="lp-segmented" role="tablist" aria-label="切换四大真实画风实测">
+            <div
+              class="lp-segmented"
+              role="tablist"
+              aria-label="切换四大真实画风实测"
+              :style="{ '--seg-count': styleShowcases.length, '--seg-idx': activeStyleIdx }"
+            >
+              <span class="lp-seg-glider" aria-hidden="true">
+                <span
+                  :key="heroCycleTick"
+                  class="lp-seg-progress"
+                  :class="{ paused: heroPaused || reducedMotion }"
+                />
+              </span>
               <button
                 v-for="(item, idx) in styleShowcases"
                 :key="item.id"
@@ -298,110 +573,210 @@ onBeforeUnmount(() => {
                 class="lp-seg-item"
                 :class="{ active: activeStyleIdx === idx }"
                 :aria-selected="activeStyleIdx === idx"
-                @click="activeStyleIdx = idx"
+                :aria-label="item.name"
+                @click="selectHeroStyle(idx)"
               >
-                {{ item.name }}
+                <span class="lp-seg-full">{{ item.name }}</span>
+                <span class="lp-seg-short" aria-hidden="true">{{ item.shortName }}</span>
               </button>
             </div>
             <p class="lp-stage-summary">{{ activeStyle.tagline }}</p>
           </div>
 
-          <div class="lp-stage-canvas">
-            <figure class="lp-stage-spread lp-stage-primary">
-              <div class="lp-stage-frame">
-                <img
-                  :key="activeStyle.cardImage"
-                  :src="activeStyle.cardImage"
-                  :alt="`${activeStyle.name} 实测首页成片`"
-                  class="lp-stage-img"
-                >
-              </div>
-              <figcaption>{{ activeStyle.pages[0]?.caption }}</figcaption>
-            </figure>
-
-            <figure class="lp-stage-spread lp-stage-secondary">
-              <div class="lp-stage-frame">
-                <img
-                  :key="activeCompanion.src"
-                  :src="activeCompanion.src"
-                  :alt="`${activeStyle.name} 实测延展页`"
-                  class="lp-stage-img"
-                >
-              </div>
-              <figcaption>{{ activeCompanion.caption }}</figcaption>
-            </figure>
-
-            <aside class="lp-stage-notes">
-              <h3>{{ activeStyle.name }}</h3>
-              <p>{{ activeStyle.description }}</p>
-              <ul class="lp-plain-list">
-                <li v-for="spec in activeStyle.specs" :key="spec">{{ spec }}</li>
-              </ul>
-              <button
-                type="button"
-                class="lp-text-action"
-                @click="emit('enter-studio', { stylePreset: activeStyle.id, readingPreset: activeStyle.readingPreset, step: 'story' })"
+          <div class="lp-crossfade-slot">
+            <Transition :name="styleSlideDir">
+              <div
+                :key="activeStyle.id"
+                class="lp-stage-canvas"
+                :style="{ '--tilt-x': `${heroTilt.x}deg`, '--tilt-y': `${heroTilt.y}deg` }"
               >
-                <span>用此画风开始构思</span>
-                <ArrowRight :size="16" :stroke-width="2.1" class="lp-btn-arrow" aria-hidden="true" />
-              </button>
-            </aside>
+              <figure class="lp-stage-spread lp-stage-primary">
+                <div class="lp-stage-frame lp-tilt-card">
+                  <img
+                    :src="activeStyle.cardImage"
+                    :alt="`${activeStyle.name} 实测首页成片`"
+                    class="lp-stage-img"
+                  >
+                </div>
+                <figcaption>{{ activeStyle.pages[0]?.caption }}</figcaption>
+              </figure>
+
+              <figure class="lp-stage-spread lp-stage-secondary">
+                <div class="lp-stage-frame lp-tilt-card">
+                  <img
+                    :src="activeCompanion.src"
+                    :alt="`${activeStyle.name} 实测延展页`"
+                    class="lp-stage-img"
+                  >
+                </div>
+                <figcaption>{{ activeCompanion.caption }}</figcaption>
+              </figure>
+
+              <aside class="lp-stage-notes">
+                <h3>{{ activeStyle.name }}</h3>
+                <p>{{ activeStyle.description }}</p>
+                <ul class="lp-plain-list">
+                  <li v-for="spec in activeStyle.specs" :key="spec">{{ spec }}</li>
+                </ul>
+                <button
+                  type="button"
+                  class="lp-text-action"
+                  @click="emit('enter-studio', { stylePreset: activeStyle.id, readingPreset: activeStyle.readingPreset, step: 'story' })"
+                >
+                  <span>用此画风开始构思</span>
+                  <ArrowRight :size="16" :stroke-width="2.1" class="lp-btn-arrow" aria-hidden="true" />
+                </button>
+                </aside>
+              </div>
+            </Transition>
           </div>
         </div>
       </section>
 
-      <!-- 2. Full-Bleed Deep Sumi Ink Band: Live Story-to-Storyboard Workbench -->
-      <section id="workbench" class="lp-ink-band">
-        <div class="lp-container">
+      <!-- 2. Full-Bleed Sumi Ink Band: Cursor Spotlight + Custom Dark Popovers + Streaming -->
+      <section
+        id="workbench"
+        class="lp-ink-band"
+        :style="{ '--wb-mx': wbSpot.x, '--wb-my': wbSpot.y }"
+        @pointermove="onWorkbenchMove"
+      >
+        <div class="lp-ink-spotlight" aria-hidden="true" />
+        <div class="lp-container lp-reveal">
           <div class="lp-section-intro">
             <h2>把一句话拆成八格分镜</h2>
-            <p>输入你的故事或挑一个场景试写，直接带着画风与阅读版式进入工作台。</p>
+            <p>写下你的想法或选一个场景试写，直接带着画风进入工作台。</p>
           </div>
 
           <div class="lp-workbench-grid">
             <div class="lp-workbench-editor">
-              <div class="lp-segmented lp-segmented-dark" role="tablist" aria-label="选择示例故事">
+              <div
+                class="lp-segmented lp-segmented-dark"
+                role="tablist"
+                aria-label="选择示例故事"
+                :style="{ '--seg-count': promptPresets.length, '--seg-idx': activePresetIdx }"
+              >
+                <span class="lp-seg-glider" aria-hidden="true" />
                 <button
-                  v-for="preset in promptPresets"
+                  v-for="(preset, idx) in promptPresets"
                   :key="preset.id"
                   type="button"
                   role="tab"
                   class="lp-seg-item"
-                  :class="{ active: activePresetId === preset.id }"
-                  :aria-selected="activePresetId === preset.id"
-                  @click="selectPromptPreset(preset.id)"
+                  :class="{ active: activePresetIdx === idx }"
+                  :aria-selected="activePresetIdx === idx"
+                  @click="selectPromptPreset(idx)"
                 >
                   {{ preset.label }}
                 </button>
               </div>
 
-              <label class="lp-field-label" for="lp-story-input">故事梗概</label>
+              <label class="lp-field-label" for="lp-story-input">故事梗概（按 ⌘Enter 直接进入）</label>
               <textarea
                 id="lp-story-input"
                 v-model="sandboxPrompt"
                 rows="4"
                 class="lp-textarea"
                 placeholder="例如：雨夜的街角书店，主角推开门发现老朋友正在画自己十年前的故事..."
+                @focus="stopPromptStream"
+                @keydown.meta.enter.prevent="launchFromSandbox"
+                @keydown.ctrl.enter.prevent="launchFromSandbox"
               />
 
-              <div class="lp-workbench-controls">
-                <label class="lp-select-field">
-                  <span>选择画风</span>
-                  <select v-model="sandboxStyle" aria-label="选择画风">
-                    <option v-for="style in styleShowcases" :key="style.id" :value="style.id">
-                      {{ style.name }}
-                    </option>
-                  </select>
-                </label>
+              <!-- Custom Animated Dark Frosted Popover Selectors (Zero Native White OS Select!) -->
+              <div ref="workbenchSelectArea" class="lp-workbench-controls">
+                <div class="lp-custom-select">
+                  <span class="lp-select-caption">选择画风</span>
+                  <button
+                    type="button"
+                    class="lp-select-trigger"
+                    :class="{ open: openPopover === 'style' }"
+                    aria-haspopup="listbox"
+                    :aria-expanded="openPopover === 'style'"
+                    aria-label="选择画风"
+                    @click="togglePopover('style')"
+                  >
+                    <span>{{ sandboxStyleMeta.name }}</span>
+                    <ChevronDown :size="17" :stroke-width="2" class="lp-select-caret" aria-hidden="true" />
+                  </button>
+                  <Transition name="lp-pop">
+                    <div
+                      v-if="openPopover === 'style'"
+                      class="lp-select-menu"
+                      role="listbox"
+                      aria-label="画风列表"
+                    >
+                      <button
+                        v-for="style in styleShowcases"
+                        :key="style.id"
+                        type="button"
+                        role="option"
+                        class="lp-select-option"
+                        :class="{ selected: sandboxStyle === style.id }"
+                        :aria-selected="sandboxStyle === style.id"
+                        @click="chooseSandboxStyle(style.id)"
+                      >
+                        <div class="lp-select-opt-copy">
+                          <strong>{{ style.name }}</strong>
+                          <small>{{ style.tagline }}</small>
+                        </div>
+                        <Check
+                          v-if="sandboxStyle === style.id"
+                          :size="16"
+                          :stroke-width="2.4"
+                          class="lp-select-check"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+                  </Transition>
+                </div>
 
-                <label class="lp-select-field">
-                  <span>阅读版式</span>
-                  <select v-model="sandboxReading" aria-label="选择阅读版式">
-                    <option value="CN_PAGE">国漫彩页（左到右翻页）</option>
-                    <option value="KR_STRIP">韩漫条漫（竖屏长条）</option>
-                    <option value="JP_PAGE">日漫页漫（右到左翻页）</option>
-                  </select>
-                </label>
+                <div class="lp-custom-select">
+                  <span class="lp-select-caption">阅读版式</span>
+                  <button
+                    type="button"
+                    class="lp-select-trigger"
+                    :class="{ open: openPopover === 'reading' }"
+                    aria-haspopup="listbox"
+                    :aria-expanded="openPopover === 'reading'"
+                    aria-label="选择阅读版式"
+                    @click="togglePopover('reading')"
+                  >
+                    <span>{{ sandboxReadingMeta.name }}</span>
+                    <ChevronDown :size="17" :stroke-width="2" class="lp-select-caret" aria-hidden="true" />
+                  </button>
+                  <Transition name="lp-pop">
+                    <div
+                      v-if="openPopover === 'reading'"
+                      class="lp-select-menu"
+                      role="listbox"
+                      aria-label="阅读版式列表"
+                    >
+                      <button
+                        v-for="opt in readingOptions"
+                        :key="opt.id"
+                        type="button"
+                        role="option"
+                        class="lp-select-option"
+                        :class="{ selected: sandboxReading === opt.id }"
+                        :aria-selected="sandboxReading === opt.id"
+                        @click="chooseSandboxReading(opt.id)"
+                      >
+                        <div class="lp-select-opt-copy">
+                          <strong>{{ opt.name }}</strong>
+                          <small>{{ opt.note }}</small>
+                        </div>
+                        <Check
+                          v-if="sandboxReading === opt.id"
+                          :size="16"
+                          :stroke-width="2.4"
+                          class="lp-select-check"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+                  </Transition>
+                </div>
               </div>
 
               <button type="button" class="lp-btn lp-btn-primary lp-workbench-submit" @click="launchFromSandbox">
@@ -410,42 +785,43 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
-            <figure class="lp-workbench-preview">
-              <div class="lp-workbench-sheet">
-                <img
-                  :key="sandboxStyleMeta.cardImage"
-                  :src="sandboxStyleMeta.cardImage"
-                  :alt="`${sandboxStyleMeta.name} 实时参考效果`"
-                >
-              </div>
-              <figcaption>{{ sandboxStyleMeta.name }} · {{ sandboxStyleMeta.tagline }}</figcaption>
-            </figure>
+            <Transition :name="presetSlideDir" mode="out-in">
+              <figure :key="sandboxStyleMeta.id" class="lp-workbench-preview">
+                <div class="lp-workbench-sheet">
+                  <img
+                    :src="sandboxStyleMeta.cardImage"
+                    :alt="`${sandboxStyleMeta.name} 实时参考效果`"
+                  >
+                </div>
+                <figcaption>{{ sandboxStyleMeta.name }} · {{ sandboxStyleMeta.tagline }}</figcaption>
+              </figure>
+            </Transition>
           </div>
         </div>
       </section>
 
-      <!-- 3. Asymmetric Editorial Spread on Cool Stone: Character Consistency -->
+      <!-- 3. Character Consistency: Live Interactive Curtain Wipe Slider + 4-View Stage -->
       <section id="consistency" class="lp-stone-band">
-        <div class="lp-container">
+        <div class="lp-container lp-reveal">
           <div class="lp-editorial-split">
             <div class="lp-editorial-copy">
               <h2>换角度、换服装，依然是同一位主角</h2>
               <p>
-                把角色外观设定、脸部参考与正左背右四视图独立归档。每格绘图按镜头视角自动匹配对应参考图，单格换装也不丢失辨识度。
+                定好角色正面、侧面与背面参考后，每一格自动按镜头朝向匹配对应角度，中途换衣服也不会变脸。
               </p>
 
               <ul class="lp-ruled-list">
                 <li>
-                  <h3>四视图自动匹配</h3>
-                  <p>正脸、侧脸与背影分别绑定对应参考版本，减少多格串脸。</p>
+                  <h3>四向角度自动匹配</h3>
+                  <p>正脸、侧脸与背影分别调用对应参考图，告别多格串脸。</p>
                 </li>
                 <li>
-                  <h3>单格自由换装</h3>
-                  <p>替换某一格服装描述时自动保留发色、五官与标志配饰。</p>
+                  <h3>单格独立换装</h3>
+                  <p>换上新衣服时依然保留角色原本的发色、五官与标志配饰。</p>
                 </li>
                 <li>
-                  <h3>版本快照可追溯</h3>
-                  <p>每次采用的成图自动记录参考快照，随时对照或一键恢复上一张。</p>
+                  <h3>随时回退上一张</h3>
+                  <p>新图与当前画面并排对比，采用后也能一键恢复上一版。</p>
                 </li>
               </ul>
 
@@ -456,61 +832,120 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="lp-editorial-stage">
-              <div class="lp-segmented" role="tablist" aria-label="切换角色视角与换装实测">
+              <div
+                class="lp-segmented"
+                role="tablist"
+                aria-label="切换角色视角与换装实测"
+                :style="{ '--seg-count': consistencyOptions.length, '--seg-idx': consistencyIdx }"
+              >
+                <span class="lp-seg-glider" aria-hidden="true" />
                 <button
-                  v-for="opt in consistencyOptions"
+                  v-for="(opt, idx) in consistencyOptions"
                   :key="opt.id"
                   type="button"
                   role="tab"
                   class="lp-seg-item"
-                  :class="{ active: consistencyMode === opt.id }"
-                  :aria-selected="consistencyMode === opt.id"
-                  @click="consistencyMode = opt.id"
+                  :class="{ active: consistencyIdx === idx }"
+                  :aria-selected="consistencyIdx === idx"
+                  @click="selectConsistency(idx)"
                 >
                   {{ opt.label }}
                 </button>
               </div>
 
-              <figure class="lp-media-figure lp-ratio-4x3">
-                <img
-                  :key="activeConsistency.src"
-                  :src="activeConsistency.src"
-                  :alt="activeConsistency.label"
+              <Transition :name="consistencySlideDir" mode="out-in">
+                <!-- Interactive Before/After Curtain Wipe Slider -->
+                <figure
+                  v-if="activeConsistency.id === 'wipe'"
+                  key="wipe-stage"
+                  class="lp-media-figure"
                 >
-                <figcaption>{{ activeConsistency.caption }}</figcaption>
-              </figure>
+                  <div
+                    class="lp-wipe-stage"
+                    :style="{ '--wipe': `${wipePercent}%` }"
+                    aria-label="左右滑动对比换装前后造型一致性"
+                    @pointerenter="onWipeEnter"
+                    @pointermove="onWipeMove"
+                    @pointerdown="onWipeEnter"
+                    @pointerleave="onWipeLeave"
+                  >
+                    <img
+                      src="/assets/showcase/outfit-knit.jpg"
+                      alt="单格换装针织衫效果"
+                      class="lp-wipe-base"
+                    >
+                    <img
+                      src="/assets/showcase/outfit-orig.jpg"
+                      alt="原装黑白校服效果"
+                      class="lp-wipe-overlay"
+                    >
+                    <div class="lp-wipe-divider" aria-hidden="true">
+                      <span class="lp-wipe-handle">
+                        <MoveHorizontal :size="16" :stroke-width="2.2" />
+                      </span>
+                    </div>
+                  </div>
+                  <figcaption>{{ activeConsistency.caption }}</figcaption>
+                </figure>
+
+                <figure v-else :key="activeConsistency.id" class="lp-media-figure lp-ratio-4x3">
+                  <img
+                    :src="activeConsistency.src"
+                    :alt="activeConsistency.label"
+                  >
+                  <figcaption>{{ activeConsistency.caption }}</figcaption>
+                </figure>
+              </Transition>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 4. Crisp Gallery White Dual Editorial Proof: Prop Continuity & Reading/Export -->
+      <!-- 4. Prop 3D Overlapping Card Deck + Auto-Advancing Studio Cinema Stage -->
       <section id="studio-proof" class="lp-white-band">
         <div class="lp-container">
-          <!-- Row A: Prop Continuity -->
-          <div class="lp-editorial-split lp-editorial-reverse">
+          <!-- Row A: Prop Continuity 3D Stacked Deck -->
+          <div
+            class="lp-editorial-split lp-editorial-reverse lp-reveal"
+            @mouseenter="propPaused = true"
+            @mouseleave="propPaused = false"
+          >
             <div class="lp-editorial-stage">
-              <div class="lp-segmented" role="tablist" aria-label="切换道具可见与遮挡状态">
+              <div
+                class="lp-segmented"
+                role="tablist"
+                aria-label="切换道具可见与遮挡状态"
+                :style="{ '--seg-count': propOptions.length, '--seg-idx': propIdx }"
+              >
+                <span class="lp-seg-glider" aria-hidden="true" />
                 <button
-                  v-for="opt in propOptions"
+                  v-for="(opt, idx) in propOptions"
                   :key="opt.id"
                   type="button"
                   role="tab"
                   class="lp-seg-item"
-                  :class="{ active: propMode === opt.id }"
-                  :aria-selected="propMode === opt.id"
-                  @click="propMode = opt.id"
+                  :class="{ active: propIdx === idx }"
+                  :aria-selected="propIdx === idx"
+                  @click="selectProp(idx)"
                 >
                   {{ opt.label }}
                 </button>
               </div>
 
-              <figure class="lp-media-figure lp-ratio-4x3">
-                <img
-                  :key="activeProp.src"
-                  :src="activeProp.src"
-                  :alt="activeProp.label"
-                >
+              <figure class="lp-media-figure">
+                <div class="lp-deck-stage">
+                  <button
+                    v-for="(opt, idx) in propOptions"
+                    :key="opt.id"
+                    type="button"
+                    class="lp-deck-card"
+                    :class="propIdx === idx ? 'is-front' : 'is-back'"
+                    :aria-label="`切换到${opt.label}`"
+                    @click="selectProp(propIdx === idx ? (idx === 0 ? 1 : 0) : idx)"
+                  >
+                    <img :src="opt.src" :alt="opt.label">
+                  </button>
+                </div>
                 <figcaption>{{ activeProp.caption }}</figcaption>
               </figure>
             </div>
@@ -518,7 +953,7 @@ onBeforeUnmount(() => {
             <div class="lp-editorial-copy">
               <h2>关键道具跨格连贯，遮挡自然不穿帮</h2>
               <p>
-                将银杏大道、复古相机等核心场景与道具绑定到分镜列表。正面特写自动带入原物外观，背影或遮挡镜头可显式关闭道具提示。
+                把复古相机、常驻街景等元素绑定到分镜，正面自动保持同一外观，背影镜头一键关闭道具避免穿帮。
               </p>
               <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('storyboard')">
                 <span>打开分镜脚本台</span>
@@ -529,13 +964,17 @@ onBeforeUnmount(() => {
 
           <hr class="lp-divider">
 
-          <!-- Row B: Workspace & Reading Proof -->
-          <div class="lp-studio-showcase">
+          <!-- Row B: Auto-Advancing Studio Cinema Tabs -->
+          <div
+            class="lp-studio-showcase lp-reveal"
+            @mouseenter="studioPaused = true"
+            @mouseleave="studioPaused = false"
+          >
             <div class="lp-studio-header">
               <div>
-                <h2>独立文字层改字不重绘，一键导出高清成片</h2>
+                <h2>改台词不重画底图，一键导出高清成片</h2>
                 <p>
-                  对白、旁白与音效留在画面之外的独立文字层，任意改字或切换条漫与翻页版式都不重画底图，直接导出高清 PNG、多页 PDF 与完整项目备份包。
+                  对白、旁白与音效独立排版，随时改字或切换条漫与翻页，直接输出长条大图、分页图片与多页 PDF。
                 </p>
               </div>
               <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('reader')">
@@ -544,70 +983,114 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
-            <div class="lp-underline-tabs" role="tablist" aria-label="浏览工作台核心界面">
+            <div
+              class="lp-underline-tabs"
+              role="tablist"
+              aria-label="浏览工作台核心界面"
+              :style="{ '--tab-count': studioFrameTabs.length, '--tab-idx': activeStudioIdx }"
+            >
               <button
-                v-for="tab in studioFrameTabs"
+                v-for="(tab, idx) in studioFrameTabs"
                 :key="tab.id"
                 type="button"
                 role="tab"
                 class="lp-underline-tab"
-                :class="{ active: activeStudioTabId === tab.id }"
-                :aria-selected="activeStudioTabId === tab.id"
-                @click="activeStudioTabId = tab.id"
+                :class="{ active: activeStudioIdx === idx }"
+                :aria-selected="activeStudioIdx === idx"
+                @click="selectStudioTab(idx)"
               >
                 {{ tab.label }}
               </button>
+              <span class="lp-underline-glider" aria-hidden="true">
+                <span
+                  :key="studioCycleTick"
+                  class="lp-underline-progress"
+                  :class="{ paused: studioPaused || reducedMotion }"
+                />
+              </span>
             </div>
 
-            <figure class="lp-studio-frame">
-              <div class="lp-studio-viewport" @click="goStudio(activeStudioTab.step)">
-                <img
-                  :key="activeStudioTab.src"
-                  :src="activeStudioTab.src"
-                  :alt="activeStudioTab.label"
-                >
-              </div>
-              <figcaption>{{ activeStudioTab.subtitle }}</figcaption>
-            </figure>
+            <div class="lp-crossfade-slot">
+              <Transition :name="studioSlideDir">
+                <figure :key="activeStudioTab.id" class="lp-studio-frame">
+                  <div class="lp-studio-viewport" @click="goStudio(activeStudioTab.step)">
+                    <img
+                      :src="activeStudioTab.src"
+                      :alt="activeStudioTab.label"
+                    >
+                  </div>
+                  <figcaption>{{ activeStudioTab.subtitle }}</figcaption>
+                </figure>
+              </Transition>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- 5. Curated Real Gallery Strip -->
-      <section id="gallery" class="lp-stone-band">
-        <div class="lp-container">
+      <!-- 5. Dual-Row Infinite Opposite-Direction Kinetic Gallery Ribbon -->
+      <section id="gallery" class="lp-stone-band lp-gallery-section">
+        <div class="lp-container lp-reveal">
           <div class="lp-section-intro">
             <h2>真实生成的八格成片</h2>
-            <p>全部成片由映想漫画真实引擎输出，点击任意画页可放大查看细节并复用同款画风。</p>
+            <p>悬停任意画页可驻足细看，点击即可放大全图并一键复用同款画风。</p>
+          </div>
+        </div>
+
+        <div class="lp-marquee-shell lp-reveal" aria-label="真实成片流动展廊">
+          <!-- Row A: Glides Left -->
+          <div class="lp-marquee-track lp-marquee-left">
+            <div v-for="loop in 2" :key="`ra-${loop}`" class="lp-marquee-group" :aria-hidden="loop === 2 ? 'true' : undefined">
+              <button
+                v-for="card in galleryRowA"
+                :key="`${loop}-${card.id}`"
+                type="button"
+                class="lp-marquee-card lp-aspect-page"
+                :tabindex="loop === 2 ? -1 : 0"
+                @click="openLightbox(card)"
+              >
+                <div class="lp-marquee-thumb">
+                  <img :src="card.src" :alt="card.title" loading="lazy" decoding="async">
+                </div>
+                <div class="lp-gallery-meta">
+                  <strong>{{ card.title }}</strong>
+                  <span>{{ card.styleName }}</span>
+                </div>
+              </button>
+            </div>
           </div>
 
-          <div class="lp-gallery-grid">
-            <button
-              v-for="card in galleryPrints"
-              :key="card.id"
-              type="button"
-              class="lp-gallery-item"
-              @click="openLightbox(card)"
-            >
-              <div class="lp-gallery-thumb">
-                <img :src="card.src" :alt="card.title" loading="lazy" decoding="async">
-              </div>
-              <div class="lp-gallery-meta">
-                <strong>{{ card.title }}</strong>
-                <span>{{ card.styleName }}</span>
-              </div>
-            </button>
+          <!-- Row B: Glides Right -->
+          <div class="lp-marquee-track lp-marquee-right">
+            <div v-for="loop in 2" :key="`rb-${loop}`" class="lp-marquee-group" :aria-hidden="loop === 2 ? 'true' : undefined">
+              <button
+                v-for="card in galleryRowB"
+                :key="`${loop}-${card.id}`"
+                type="button"
+                class="lp-marquee-card"
+                :class="card.aspect === 'wide' ? 'lp-aspect-wide' : 'lp-aspect-page'"
+                :tabindex="loop === 2 ? -1 : 0"
+                @click="openLightbox(card)"
+              >
+                <div class="lp-marquee-thumb">
+                  <img :src="card.src" :alt="card.title" loading="lazy" decoding="async">
+                </div>
+                <div class="lp-gallery-meta">
+                  <strong>{{ card.title }}</strong>
+                  <span>{{ card.styleName }}</span>
+                </div>
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- 6. Minimal Editorial FAQ -->
+      <!-- 6. Minimal Editorial FAQ (Smooth CSS Grid Height Accordion + Active Rail) -->
       <section id="faq" class="lp-white-band">
-        <div class="lp-container">
+        <div class="lp-container lp-reveal">
           <div class="lp-faq-layout">
             <div class="lp-faq-aside">
               <h2>常见问题</h2>
-              <p>关于角色一致性、独立文字层、高清导出与云端数据安全。</p>
+              <p>关于角色稳定度、改字重排、高清导出与多端同步。</p>
             </div>
 
             <div class="lp-faq-list">
@@ -626,8 +1109,10 @@ onBeforeUnmount(() => {
                   <span>{{ item.q }}</span>
                   <ChevronDown :size="18" :stroke-width="2" class="lp-faq-caret" aria-hidden="true" />
                 </button>
-                <div v-show="openFaq === idx" class="lp-faq-answer">
-                  <p>{{ item.a }}</p>
+                <div class="lp-faq-collapse" :aria-hidden="openFaq !== idx">
+                  <div class="lp-faq-collapse-inner">
+                    <p>{{ item.a }}</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -635,9 +1120,10 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <!-- 7. Monumental Closing Sumi Ink Band -->
+      <!-- 7. Monumental Closing Sumi Ink Band with Breathing Vermilion Aura -->
       <section class="lp-closing-band">
-        <div class="lp-container lp-closing-inner">
+        <div class="lp-closing-aura" aria-hidden="true" />
+        <div class="lp-container lp-closing-inner lp-reveal">
           <h2>现在开始画你的第一话</h2>
           <p>无需绘画基础，打开浏览器即可编排角色四视图、八格分镜与高清成片。</p>
           <button type="button" class="lp-btn lp-btn-primary lp-hero-cta" @click="goStudio()">

@@ -14,6 +14,8 @@ const emit = defineEmits<{ edit: [id: string]; settings: []; export: []; exportP
 const mode = ref<'read' | 'review'>('read');
 const currentPanelId = ref(props.draft.panels[0]?.id || '');
 const readerRef = ref<InstanceType<typeof ImmersiveReader> | null>(null);
+const railRef = ref<HTMLElement | null>(null);
+
 const hasSamples = computed(() =>
   props.draft.panels.some(panel => panel.generatedImage?.source === 'mock' || (!panel.generatedImage && panel.sketchIndex !== NO_SAMPLE_SKETCH)),
 );
@@ -21,12 +23,21 @@ const hasUndrawn = computed(() =>
   props.draft.panels.some(panel => !panel.generatedImage && panel.sketchIndex === NO_SAMPLE_SKETCH),
 );
 const position = computed(() => Math.max(1, props.draft.panels.findIndex(panel => panel.id === currentPanelId.value) + 1));
-const activeStyleName = computed(
-  () => styleOptions.find(s => s.id === props.draft.stylePreset)?.name ?? '3D · 半写实二次元',
+const activeStyleName = computed(() =>
+  (styleOptions.find(s => s.id === props.draft.stylePreset)?.name ?? '3D 半写实二次元').replace(/\s*·\s*/g, ' '),
 );
+const activeFormatIdx = computed(() => {
+  const active = currentReadingPreset(props.draft);
+  return Math.max(0, readingPresets.findIndex(item => item.id === active));
+});
 const menu = ref<HTMLDetailsElement | null>(null);
 
 watch(() => props.draft.id, () => { currentPanelId.value = props.draft.panels[0]?.id || ''; });
+
+watch(currentPanelId, () => {
+  const activeEl = railRef.value?.querySelector<HTMLElement>('.af-rail-thumb.active');
+  activeEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}, { flush: 'post' });
 
 function changePreset(preset: ReadingPreset) { applyReadingPreset(props.draft, preset); }
 function edit() { emit('edit', currentPanelId.value || props.draft.panels[0]!.id); }
@@ -51,8 +62,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissMenu));
 
 <template>
   <section class="reading-room reading-experience af-reader-layout" aria-label="漫画阅读预览">
-    <!-- Left Vertical Page/Panel Thumbnail Rail (Anifusion Reader Pattern) -->
-    <aside class="af-reader-rail" aria-label="分镜缩略图快速跳转">
+    <!-- Left Vertical Page/Panel Thumbnail Rail -->
+    <aside ref="railRef" class="af-reader-rail" aria-label="分镜缩略图快速跳转">
       <button
         v-for="(panel, idx) in draft.panels"
         :key="panel.id"
@@ -89,10 +100,17 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissMenu));
           </small>
         </div>
 
-        <div class="reader-format-tabs" role="group" aria-label="阅读版式">
+        <div
+          class="reader-format-tabs"
+          role="group"
+          aria-label="阅读版式"
+          :style="{ '--fmt-count': readingPresets.length, '--fmt-idx': activeFormatIdx }"
+        >
+          <span class="reader-format-glider" aria-hidden="true" />
           <button
             v-for="preset in readingPresets"
             :key="preset.id"
+            type="button"
             :aria-pressed="currentReadingPreset(draft) === preset.id"
             @click="changePreset(preset.id)"
           >
@@ -128,20 +146,23 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissMenu));
         </div>
       </header>
 
-      <ImmersiveReader
-        v-if="mode === 'read'"
-        ref="readerRef"
-        :draft="draft"
-        :start-panel-id="currentPanelId"
-        @progress="currentPanelId = $event"
-      />
-      <template v-else>
-        <div class="reader-review-heading">
-          <span>分镜审阅 <small>{{ draft.panels.length }} 格 · 含动作和对白</small></span>
-          <button @click="mode = 'read'">返回沉浸阅读</button>
+      <Transition name="reader-mode-fade" mode="out-in">
+        <ImmersiveReader
+          v-if="mode === 'read'"
+          key="mode-read"
+          ref="readerRef"
+          :draft="draft"
+          :start-panel-id="currentPanelId"
+          @progress="currentPanelId = $event"
+        />
+        <div v-else key="mode-review" class="reader-review-wrap">
+          <div class="reader-review-heading">
+            <span>分镜审阅 <small>{{ draft.panels.length }} 格 · 含动作和对白</small></span>
+            <button @click="mode = 'read'">返回沉浸阅读</button>
+          </div>
+          <StoryboardReview :draft="draft" :warnings="warnings" @edit="$emit('edit', $event)" />
         </div>
-        <StoryboardReview :draft="draft" :warnings="warnings" @edit="$emit('edit', $event)" />
-      </template>
+      </Transition>
 
       <footer v-if="draft.format === 'VERTICAL_STRIP' && mode === 'read'" class="strip-reading-footer">
         <span>向下阅读 <small>{{ position }} / {{ draft.panels.length }}</small></span>
@@ -150,7 +171,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissMenu));
       </footer>
     </div>
 
-    <!-- Right Inspector Sidebar (Anifusion Reader Info & Action Panel) -->
+    <!-- Right Inspector Sidebar -->
     <aside class="af-reader-inspector" aria-label="作品信息与导出">
       <button type="button" class="af-inspector-back" @click="edit">
         <Icon name="chevronLeft" :size="15" />
@@ -200,7 +221,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissMenu));
 
       <div class="af-inspector-cta-card">
         <strong>正在阅读第 {{ String(position).padStart(2, '0') }} 格</strong>
-        <p>想要微调这一格的镜头角度、人物穿搭或画外台词？随时回到编辑器局部修改。</p>
+        <p>想微调这一格的镜头、服装或台词？直接切回编辑器修改。</p>
         <button type="button" class="wb-button" @click="edit">
           <span>编辑第 {{ String(position).padStart(2, '0') }} 格</span>
           <Icon name="arrow" :size="14" />

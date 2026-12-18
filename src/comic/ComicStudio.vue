@@ -25,7 +25,7 @@ const {
   projects, saving, saveLabel, error, hasLocalDraft, importLocalDraft, openProject, refreshProjects,
   draft, dirty, unsavedEdits, storageWarning, message, selected, selectedIndex,
   characterId, characterIndex, character, warnings,
-  modal, pending, view, step, current, navigate, save, ask, confirmAction, exportDraft, exportOriginal,
+  modal, pending, view, step, current, currentIndex, navigate, save, ask, confirmAction, exportDraft, exportOriginal,
   exportBackupZip, importBackupZip, deleteSavedProject, deleteCharacterReferences, deleteAnchor,
   selectPanel, selectCharacter, reorder, toggleCast,
 } = useComicWorkspace(props.accountId, auth);
@@ -48,6 +48,17 @@ const exportDialog = ref<InstanceType<typeof ComicExportDialog> | null>(null);
 const utilityKind = ref<'project' | 'settings' | 'help' | 'reference'>('help');
 const referenceIndex = ref(0);
 const mobileSearch = ref(false);
+const activeSearchIdx = ref(0);
+
+const VIEW_ORDER: Record<WorkspaceView, number> = {
+  home: 0,
+  story: 1,
+  characters: 2,
+  storyboard: 3,
+  reader: 4,
+};
+const shellSlideDir = ref<'af-shell-next' | 'af-shell-prev'>('af-shell-next');
+const editorSlideDir = ref<'af-editor-next' | 'af-editor-prev'>('af-editor-next');
 
 const visiblePanels = computed(() =>
   draft.value.panels.filter(p => `${p.narrative} ${p.action} ${p.scene}`.includes(libraryQuery.value.trim())),
@@ -55,24 +66,51 @@ const visiblePanels = computed(() =>
 
 const searchResults = computed(() => {
   const term = query.value.trim().toLocaleLowerCase();
-  if (!term) return [];
-  return [
-    ...draft.value.characters.map(c => ({
-      id: c.id,
-      type: '角色',
-      title: c.name,
-      text: `${c.name} ${c.appearance} ${c.traits}`,
-      action: () => selectCharacter(c.id),
-    })),
-    ...draft.value.panels.map((p, i) => ({
-      id: p.id,
-      type: `分镜 ${i + 1}`,
-      title: p.narrative,
-      text: `${p.narrative} ${p.action} ${p.scene} ${p.dialogues.map(d => d.text).join(' ')}`,
-      action: () => openPanel(p.id),
-    })),
-  ].filter(result => result.text.toLocaleLowerCase().includes(term)).slice(0, 10);
+  const quickCommands = [
+    { id: 'cmd-home', type: '跳转', title: '工作台首页（创作大厅）', text: '首页 创作大厅 dashboard home', action: () => go('home') },
+    { id: 'cmd-story', type: '流程', title: '构思与大纲', text: '构思 大纲 故事 story', action: () => go('story') },
+    { id: 'cmd-chars', type: '流程', title: '角色设定与四视图', text: '角色 四视图 设定 characters', action: () => go('characters') },
+    { id: 'cmd-board', type: '流程', title: '分镜脚本与出图', text: '分镜 脚本 出图 storyboard', action: () => go('storyboard') },
+    { id: 'cmd-reader', type: '流程', title: '沉浸阅读预览', text: '阅读 预览 条漫 页漫 reader', action: () => go('reader') },
+    { id: 'cmd-export', type: '操作', title: '导出高清 PNG / PDF', text: '导出 下载 png pdf export', action: () => openPngExport() },
+  ];
+  const characterItems = draft.value.characters.map(c => ({
+    id: c.id,
+    type: '角色',
+    title: c.name || '未命名角色',
+    text: `${c.name} ${c.appearance} ${c.traits}`,
+    action: () => openCharacter(c.id),
+  }));
+  const panelItems = draft.value.panels.map((p, i) => ({
+    id: p.id,
+    type: `第 ${String(i + 1).padStart(2, '0')} 格`,
+    title: p.narrative || '待补充叙事',
+    text: `第${i + 1}格 0${i + 1} ${p.narrative} ${p.action} ${p.scene} ${p.dialogues.map(d => d.text).join(' ')}`,
+    action: () => openPanel(p.id),
+  }));
+
+  if (!term) {
+    return [...quickCommands.slice(0, 5), ...characterItems];
+  }
+  return [...quickCommands, ...characterItems, ...panelItems]
+    .filter(result => result.text.toLocaleLowerCase().includes(term) || result.title.toLocaleLowerCase().includes(term))
+    .slice(0, 9);
 });
+
+watch(query, () => {
+  activeSearchIdx.value = 0;
+});
+
+function moveSearchCursor(delta: number) {
+  const count = searchResults.value.length;
+  if (!count) return;
+  activeSearchIdx.value = (activeSearchIdx.value + delta + count) % count;
+}
+
+function submitSearchSelection() {
+  const picked = searchResults.value[activeSearchIdx.value] ?? searchResults.value[0];
+  if (picked) chooseResult(picked);
+}
 
 const isCreateActive = computed(() => view.value === 'story' || view.value === 'storyboard' || view.value === 'reader');
 const isLibraryActive = computed(() => view.value === 'characters');
@@ -172,11 +210,30 @@ function openAuthModal() {
   accountMenu.value?.open();
 }
 
-watch(view, () => {
+watch(view, (next, prev) => {
+  const nextRank = VIEW_ORDER[next] ?? 0;
+  const prevRank = VIEW_ORDER[prev] ?? 0;
+  if (nextRank !== prevRank) {
+    const forward = nextRank > prevRank;
+    shellSlideDir.value = forward ? 'af-shell-next' : 'af-shell-prev';
+    editorSlideDir.value = forward ? 'af-editor-next' : 'af-editor-prev';
+  }
   libraryQuery.value = '';
   mobilePreview.value = false;
   openDropdown.value = null;
   mobileMenuOpen.value = false;
+});
+
+watch(characterIndex, (next, prev) => {
+  if (next !== prev) {
+    editorSlideDir.value = next > prev ? 'af-editor-next' : 'af-editor-prev';
+  }
+});
+
+watch(selectedIndex, (next, prev) => {
+  if (next !== prev) {
+    editorSlideDir.value = next > prev ? 'af-editor-next' : 'af-editor-prev';
+  }
 });
 
 watch(message, value => {
@@ -336,24 +393,41 @@ onBeforeUnmount(() => {
               ref="searchInput"
               v-model="query"
               type="search"
-              placeholder="搜索角色、分镜"
+              placeholder="搜索或快捷跳转"
               aria-label="搜索项目内容"
-              :aria-expanded="queryOpen && !!query"
-              @focus="queryOpen = true"
+              :aria-expanded="queryOpen"
+              @focus="queryOpen = true; activeSearchIdx = 0"
+              @keydown.down.prevent="queryOpen = true; moveSearchCursor(1)"
+              @keydown.up.prevent="queryOpen = true; moveSearchCursor(-1)"
+              @keydown.enter.prevent="submitSearchSelection"
               @keydown.esc="queryOpen = false; mobileSearch = false"
             >
             <kbd>⌘K</kbd>
             <button v-if="mobileSearch" class="mobile-search-close" aria-label="关闭搜索" @click="mobileSearch = false; queryOpen = false">
               <Icon name="close" :size="16" />
             </button>
-            <div v-if="queryOpen && query.trim()" class="project-search-results" aria-label="项目搜索结果">
-              <button v-for="result in searchResults" :key="result.id" @click="chooseResult(result)">
-                <span>{{ result.type }}</span>
-                <strong>{{ result.title || '未命名' }}</strong>
-                <Icon name="chevron" :size="14" />
-              </button>
-              <p v-if="!searchResults.length">没有找到相关角色或分镜。</p>
-            </div>
+            <Transition name="af-pop">
+              <div v-if="queryOpen" class="project-search-results" role="listbox" aria-label="项目搜索结果">
+                <div class="project-search-caption">
+                  {{ query.trim() ? '匹配结果' : '快捷跳转（↑↓ 选择，回车直达）' }}
+                </div>
+                <button
+                  v-for="(result, rIdx) in searchResults"
+                  :key="result.id"
+                  type="button"
+                  role="option"
+                  :aria-selected="activeSearchIdx === rIdx"
+                  :class="{ highlighted: activeSearchIdx === rIdx }"
+                  @mouseenter="activeSearchIdx = rIdx"
+                  @click="chooseResult(result)"
+                >
+                  <span>{{ result.type }}</span>
+                  <strong>{{ result.title || '未命名' }}</strong>
+                  <Icon name="chevron" :size="14" />
+                </button>
+                <p v-if="!searchResults.length">没有找到相关角色或分镜。</p>
+              </div>
+            </Transition>
           </div>
 
           <button
@@ -368,15 +442,15 @@ onBeforeUnmount(() => {
           <button
             v-if="view !== 'home'"
             type="button"
-            class="af-utility-btn"
+            class="af-utility-btn af-save-btn"
             :class="{ dirty }"
             :disabled="saving || (!!projects && !projects.initialized)"
             :aria-label="accountId ? '保存漫画项目' : '保存草稿'"
             @click="save"
           >
+            <Icon name="save" :size="15" />
             <span v-if="dirty" class="af-dirty-dot" aria-hidden="true" />
-            <Icon v-else name="save" :size="15" />
-            <span>{{ saving ? '保存中…' : '保存' }}</span>
+            <span class="af-utility-label">{{ saving ? '保存中…' : '保存' }}</span>
           </button>
 
           <button
@@ -447,188 +521,200 @@ onBeforeUnmount(() => {
       <button v-if="!projects.busy" @click="ask('reload')">重试连接</button>
     </p>
 
-    <!-- View 0: Anifusion-Style Dashboard Hub -->
-    <main v-if="view === 'home'" id="comic-main" ref="workspace" tabindex="-1" class="af-hub-main">
-      <DashboardHub
-        :draft="draft"
-        :dirty="dirty"
-        :save-label="saveLabel"
-        :signed-in="!!auth.state.user"
-        :username="auth.state.user?.username"
-        :saved-projects="projects?.projects"
-        @navigate="go"
-        @create="ask('reset')"
-        @open-projects="showUtility('project')"
-        @open-settings="showUtility('settings')"
-        @open-export="openPngExport()"
-        @open-help="showUtility('help')"
-        @export-json="exportDraft"
-        @open-auth="openAuthModal"
-        @open-project="chooseProject"
-        @apply-style="applyHubStyle"
-      />
-    </main>
-
-    <!-- View 4: Anifusion-Style 3-Zone Light Comic Reader -->
-    <main v-else-if="view === 'reader'" id="comic-main" ref="workspace" tabindex="-1" class="af-reader-main">
-      <ReaderPreview
-        class="full-reader"
-        :draft="draft"
-        :warnings="warnings"
-        :saving="saving"
-        :save-label="saveLabel"
-        @edit="openPanel"
-        @save="save"
-        @settings="showUtility('settings')"
-        @export="exportDraft"
-        @export-png="openPngExport"
-      />
-    </main>
-
-    <!-- Views 1–3: Clean Light Workspace Stage (No Dark Sidebar, Secondary Pill Sub-Header) -->
-    <div v-else class="af-workspace-shell">
-      <div class="af-subheader">
-        <div class="af-subheader-inner">
-          <nav class="af-step-pills" aria-label="创作流程切换">
-            <a
-              v-for="item in workflow"
-              :key="item.id"
-              :href="`#comic/${item.id}`"
-              :aria-current="step === item.id ? 'step' : undefined"
-              :class="['af-step-pill', { active: step === item.id }]"
-              @click.prevent="go(item.id)"
-            >
-              <Icon :name="item.icon" :size="15" />
-              <span>{{ item.name }}</span>
-            </a>
-          </nav>
-
-          <div class="af-subheader-right">
-            <button type="button" class="project-switcher" aria-label="查看与修改项目" @click="showUtility('project')">
-              <Icon name="folder" :size="15" />
-              <strong>《{{ draft.title || '未命名漫画' }}》</strong>
-              <Icon name="down" :size="13" />
-            </button>
-
-            <button type="button" class="af-sub-btn" aria-label="画面与阅读设置" @click="showUtility('settings')">
-              <Icon name="sliders" :size="15" />
-              <span>画风设置</span>
-            </button>
-
-            <button
-              type="button"
-              class="mobile-preview-toggle"
-              :aria-expanded="mobilePreview"
-              @click="mobilePreview = !mobilePreview"
-            >
-              <Icon :name="mobilePreview ? 'close' : 'panels'" :size="15" />
-              <span>{{ mobilePreview ? '返回编辑' : '分镜预览' }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <main
-        :inert="!!projects && (!projects.initialized || projects.busy)"
-        id="comic-main"
-        ref="workspace"
-        tabindex="-1"
-        :class="[
-          'workbench-grid',
-          `view-${step}`,
-          { 'show-live-preview': mobilePreview },
-        ]"
-      >
-        <!-- Panel List Rail ONLY on Storyboard View (Story & Characters get full wide breathing room!) -->
-        <aside v-if="step === 'storyboard'" class="asset-library" aria-label="分镜列表">
-          <div class="library-heading">
-            <h2>分镜列表</h2>
-            <span>{{ draft.panels.length }} 格</span>
-          </div>
-          <div class="library-search">
-            <Icon name="search" :size="14" />
-            <input v-model="libraryQuery" aria-label="搜索分镜" placeholder="筛选分镜…">
-          </div>
-          <div class="library-panel-list">
-            <div
-              v-for="panel in visiblePanels"
-              :key="panel.id"
-              :class="['library-panel-row', { selected: selected.id === panel.id }]"
-            >
-              <button
-                class="library-panel-select"
-                :aria-pressed="selected.id === panel.id"
-                :aria-label="`选择第 ${draft.panels.indexOf(panel) + 1} 格：${panel.narrative}`"
-                @click="openPanel(panel.id)"
-              >
-                <AssetTile
-                  :preset="draft.samplePreset"
-                  :generated="panel.generatedImage"
-                  :index="panelArtIndex(panel)"
-                  :label="panel.narrative"
-                />
-                <span>
-                  <strong>{{ String(draft.panels.indexOf(panel) + 1).padStart(2, '0') }} {{ panel.narrative }}</strong>
-                  <small>{{ panel.emotion }}</small>
-                </span>
-              </button>
-              <div class="library-panel-reorder">
-                <button :disabled="draft.panels.indexOf(panel) === 0" :aria-label="`上移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, -1)">
-                  <Icon name="up" :size="13" />
-                </button>
-                <button :disabled="draft.panels.indexOf(panel) === 7" :aria-label="`下移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, 1)">
-                  <Icon name="arrowDown" :size="13" />
-                </button>
-              </div>
-            </div>
-            <p v-if="!visiblePanels.length" class="empty-state">没有匹配的分镜。</p>
-          </div>
-        </aside>
-
-        <!-- Primary Center Editor Column -->
-        <div class="editor-column">
-          <CharacterEditor
-            v-if="step === 'characters'"
-            :key="character.id"
-            :character="character"
-            :index="characterIndex"
-            :draft="draft"
-            :project-saved="projects?.id === draft.id"
-            @select-character="openCharacter"
-            @select-panel="openPanel"
-            @reference="showReference"
-            @next="go('storyboard')"
-          />
-          <StoryEditor
-            v-else-if="step === 'story'"
-            :draft="draft"
-            @next="go('characters')"
-            @planned="openPanel"
-          />
-          <StoryboardEditor
-            v-else
-            :key="selected.id"
-            :draft="draft"
-            :panel="selected"
-            :index="selectedIndex"
-            @cast="toggleCast"
-            @reorder="reorder(selected, $event)"
-            @reader="go('reader')"
-          />
-        </div>
-
-        <!-- Right Live Storyboard & Scene Preview Rail -->
-        <LiveStoryboard
+    <Transition :name="shellSlideDir" mode="out-in">
+      <!-- View 0: Anifusion-Style Dashboard Hub -->
+      <main v-if="view === 'home'" key="shell-home" id="comic-main" ref="workspace" tabindex="-1" class="af-hub-main">
+        <DashboardHub
           :draft="draft"
-          :character-id="characterId"
-          :mode="rightMode"
-          @mode="rightMode = $event"
-          @select="openPanel"
-          @settings="showUtility('settings')"
-          @reader="go('reader')"
+          :dirty="dirty"
+          :save-label="saveLabel"
+          :signed-in="!!auth.state.user"
+          :username="auth.state.user?.username"
+          :saved-projects="projects?.projects"
+          @navigate="go"
+          @create="ask('reset')"
+          @open-projects="showUtility('project')"
+          @open-settings="showUtility('settings')"
+          @open-export="openPngExport()"
+          @open-help="showUtility('help')"
+          @export-json="exportDraft"
+          @open-auth="openAuthModal"
+          @open-project="chooseProject"
+          @apply-style="applyHubStyle"
         />
       </main>
-    </div>
+
+      <!-- View 4: Anifusion-Style 3-Zone Light Comic Reader -->
+      <main v-else-if="view === 'reader'" key="shell-reader" id="comic-main" ref="workspace" tabindex="-1" class="af-reader-main">
+        <ReaderPreview
+          class="full-reader"
+          :draft="draft"
+          :warnings="warnings"
+          :saving="saving"
+          :save-label="saveLabel"
+          @edit="openPanel"
+          @save="save"
+          @settings="showUtility('settings')"
+          @export="exportDraft"
+          @export-png="openPngExport"
+        />
+      </main>
+
+      <!-- Views 1–3: Clean Light Workspace Stage (No Dark Sidebar, Gliding Secondary Pill Sub-Header) -->
+      <div v-else key="shell-workspace" class="af-workspace-shell">
+        <div class="af-subheader">
+          <div class="af-subheader-inner">
+            <nav
+              class="af-step-pills"
+              aria-label="创作流程切换"
+              :style="{ '--step-count': workflow.length, '--step-idx': Math.max(0, currentIndex) }"
+            >
+              <span class="af-step-glider" aria-hidden="true" />
+              <a
+                v-for="item in workflow"
+                :key="item.id"
+                :href="`#comic/${item.id}`"
+                :aria-current="step === item.id ? 'step' : undefined"
+                :class="['af-step-pill', { active: step === item.id }]"
+                @click.prevent="go(item.id)"
+              >
+                <Icon :name="item.icon" :size="15" />
+                <span>{{ item.name }}</span>
+              </a>
+            </nav>
+
+            <div class="af-subheader-right">
+              <button type="button" class="project-switcher" aria-label="查看与修改项目" @click="showUtility('project')">
+                <Icon name="folder" :size="15" />
+                <strong>《{{ draft.title || '未命名漫画' }}》</strong>
+                <Icon name="down" :size="13" />
+              </button>
+
+              <button type="button" class="af-sub-btn" aria-label="画面与阅读设置" @click="showUtility('settings')">
+                <Icon name="sliders" :size="15" />
+                <span>画风设置</span>
+              </button>
+
+              <button
+                type="button"
+                class="mobile-preview-toggle"
+                :aria-expanded="mobilePreview"
+                @click="mobilePreview = !mobilePreview"
+              >
+                <Icon :name="mobilePreview ? 'close' : 'panels'" :size="15" />
+                <span>{{ mobilePreview ? '返回编辑' : '分镜预览' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <main
+          :inert="!!projects && (!projects.initialized || projects.busy)"
+          id="comic-main"
+          ref="workspace"
+          tabindex="-1"
+          :class="[
+            'workbench-grid',
+            `view-${step}`,
+            { 'show-live-preview': mobilePreview },
+          ]"
+        >
+          <!-- Panel List Rail ONLY on Storyboard View (Story & Characters get full wide breathing room!) -->
+          <aside v-if="step === 'storyboard'" class="asset-library" aria-label="分镜列表">
+            <div class="library-heading">
+              <h2>分镜列表</h2>
+              <span>{{ draft.panels.length }} 格</span>
+            </div>
+            <div class="library-search">
+              <Icon name="search" :size="14" />
+              <input v-model="libraryQuery" aria-label="搜索分镜" placeholder="筛选分镜…">
+            </div>
+            <div class="library-panel-list">
+              <div
+                v-for="panel in visiblePanels"
+                :key="panel.id"
+                :class="['library-panel-row', { selected: selected.id === panel.id }]"
+              >
+                <button
+                  class="library-panel-select"
+                  :aria-pressed="selected.id === panel.id"
+                  :aria-label="`选择第 ${draft.panels.indexOf(panel) + 1} 格：${panel.narrative}`"
+                  @click="openPanel(panel.id)"
+                >
+                  <AssetTile
+                    :preset="draft.samplePreset"
+                    :generated="panel.generatedImage"
+                    :index="panelArtIndex(panel)"
+                    :label="panel.narrative"
+                  />
+                  <span>
+                    <strong>{{ String(draft.panels.indexOf(panel) + 1).padStart(2, '0') }} {{ panel.narrative }}</strong>
+                    <small>{{ panel.emotion }}</small>
+                  </span>
+                </button>
+                <div class="library-panel-reorder">
+                  <button :disabled="draft.panels.indexOf(panel) === 0" :aria-label="`上移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, -1)">
+                    <Icon name="up" :size="13" />
+                  </button>
+                  <button :disabled="draft.panels.indexOf(panel) === 7" :aria-label="`下移第 ${draft.panels.indexOf(panel) + 1} 格`" @click="reorder(panel, 1)">
+                    <Icon name="arrowDown" :size="13" />
+                  </button>
+                </div>
+              </div>
+              <p v-if="!visiblePanels.length" class="empty-state">没有匹配的分镜。</p>
+            </div>
+          </aside>
+
+          <!-- Primary Center Editor Column with Directional Spatial Transition -->
+          <div class="editor-column">
+            <Transition :name="editorSlideDir" mode="out-in">
+              <CharacterEditor
+                v-if="step === 'characters'"
+                :key="`char-${character.id}`"
+                :character="character"
+                :index="characterIndex"
+                :draft="draft"
+                :project-saved="projects?.id === draft.id"
+                @select-character="openCharacter"
+                @select-panel="openPanel"
+                @reference="showReference"
+                @next="go('storyboard')"
+              />
+              <StoryEditor
+                v-else-if="step === 'story'"
+                key="story-editor"
+                :draft="draft"
+                @next="go('characters')"
+                @planned="openPanel"
+                @select-panel="openPanel"
+              />
+              <StoryboardEditor
+                v-else
+                :key="`panel-${selected.id}`"
+                :draft="draft"
+                :panel="selected"
+                :index="selectedIndex"
+                @cast="toggleCast"
+                @reorder="reorder(selected, $event)"
+                @select-panel="openPanel"
+                @reader="go('reader')"
+              />
+            </Transition>
+          </div>
+
+          <!-- Right Live Storyboard & Scene Preview Rail -->
+          <LiveStoryboard
+            :draft="draft"
+            :character-id="characterId"
+            :mode="rightMode"
+            @mode="rightMode = $event"
+            @select="openPanel"
+            @settings="showUtility('settings')"
+            @reader="go('reader')"
+          />
+        </main>
+      </div>
+    </Transition>
 
     <!-- Confirmation Dialog -->
     <dialog ref="modal" class="workbench-dialog" aria-labelledby="draft-confirm-title" @click.self="modal?.close()">
