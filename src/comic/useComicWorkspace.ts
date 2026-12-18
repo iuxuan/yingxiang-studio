@@ -6,6 +6,8 @@ import type { AuthClient } from '../auth/client.ts';
 import { accountDraftStorage, isDraft, loadDraft, movePanel, saveDraft, storyWarnings, type ComicDraft, type DraftStorage, type Panel, type Step } from './draft.ts';
 import { applyStudioLaunchSeed, consumeStudioLaunchSeed, isStudioHash, studioStepFromHash } from '../landing/handoff.ts';
 
+export type WorkspaceView = 'home' | Step;
+
 export const workflow = [
   { id: 'story' as Step, name: '构思与大纲', icon: 'note' },
   { id: 'characters' as Step, name: '角色设定', icon: 'people' },
@@ -52,17 +54,32 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   const warnings = computed(() => storyWarnings(draft.value));
   const modal = ref<HTMLDialogElement | null>(null);
   const pending = ref<'reset' | 'replace' | 'reload'>('reset');
-  const readStep = (): Step => studioStepFromHash(location.hash, launchSeed?.step ?? 'characters');
-  const step = ref<Step>(readStep());
-  const current = computed(() => workflow.find(item => item.id === step.value)!);
-  const currentIndex = computed(() => workflow.findIndex(item => item.id === step.value));
+  const readView = (): WorkspaceView => {
+    const normalized = (location.hash || '').trim().toLowerCase();
+    if (normalized === '#dashboard' || normalized === '#comic' || normalized === '#comic/dashboard') {
+      return 'home';
+    }
+    if (isStudioHash(normalized)) {
+      return studioStepFromHash(normalized, launchSeed?.step ?? 'characters');
+    }
+    return 'home';
+  };
+  const view = ref<WorkspaceView>(readView());
+  const step = computed<Step>(() => (view.value === 'home' ? 'characters' : view.value));
+  const current = computed(() => view.value === 'home'
+    ? { id: 'home' as const, name: '创作大厅', icon: 'home' }
+    : workflow.find(item => item.id === view.value)!);
+  const currentIndex = computed(() => workflow.findIndex(item => item.id === view.value));
   const unsavedEdits = computed(() => dirty.value && touched.value);
   const saving = computed(() => remote?.state.busy ?? false);
   const saveLabel = computed(() => saving.value ? '正在处理…' : dirty.value ? '有未保存修改' : accountId && remote?.state.id ? `已保存到账号 · v${draft.value.version}` : '已保存到此浏览器');
   const error = computed(() => storageWarning.value || projects?.error || '');
   watch(draft, () => { dirty.value = true; touched.value = true; message.value = ''; }, { deep: true, flush: 'sync' });
-  function navigate(next: Step) { step.value = next; location.hash = `comic/${next}`; }
-  function syncRoute() { if (isStudioHash(location.hash)) step.value = readStep(); }
+  function navigate(next: WorkspaceView) {
+    view.value = next;
+    location.hash = next === 'home' ? 'dashboard' : `comic/${next}`;
+  }
+  function syncRoute() { view.value = readView(); }
   async function save() {
     if (remote) {
       if (!remote.state.initialized || remote.state.busy) return;
@@ -254,7 +271,7 @@ export function useComicWorkspace(accountId?: string, auth?: AuthClient) {
   window.addEventListener('hashchange', syncRoute); window.addEventListener('beforeunload', beforeUnload); window.addEventListener('keydown', keySave);
   onBeforeUnmount(() => { remote?.dispose(); window.removeEventListener('hashchange', syncRoute); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keySave); });
   return { projects, saving, saveLabel, error, hasLocalDraft, importLocalDraft, openProject, refreshProjects: (more = false) => remote?.state.initialized ? remote.refresh(more) : initializeProjects(), draft, dirty, unsavedEdits, storageWarning, message, selectedId, selected, selectedIndex, characterId, characterIndex, character, warnings,
-    modal, pending, step, current, currentIndex, navigate, save, ask, confirmAction, exportDraft, exportOriginal,
+    modal, pending, view, step, current, currentIndex, navigate, save, ask, confirmAction, exportDraft, exportOriginal,
     exportBackupZip, importBackupZip, deleteSavedProject, deleteCharacterReferences, deleteAnchor,
     selectPanel, selectCharacter, changeFormat, reorder, toggleCast, speakerName };
 }

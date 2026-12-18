@@ -26,13 +26,13 @@ function syncMode() {
 }
 
 function enterStudio(seed?: StudioLaunchSeed) {
-  const step = seed?.step ?? 'characters';
-  if (seed && (seed.storyBrief || seed.stylePreset || seed.readingPreset)) {
-    setStudioLaunchSeed({ ...seed, step });
+  const hasSeedPayload = !!(seed && (seed.storyBrief || seed.stylePreset || seed.readingPreset));
+  if (hasSeedPayload) {
+    setStudioLaunchSeed({ ...seed, step: seed.step ?? 'story' });
     studioLaunchNonce.value++;
   }
   viewTransition.value = 'app-enter-studio';
-  const targetHash = `#comic/${step}`;
+  const targetHash = seed?.step ? `#comic/${seed.step}` : '#dashboard';
   if (window.location.hash !== targetHash) {
     window.location.hash = targetHash;
   }
@@ -46,13 +46,13 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', syncMode));
 <template>
   <Toaster
     position="top-right"
-    :offset="{ top: '82px', right: '18px' }"
-    :mobile-offset="{ top: '70px', left: '14px', right: '14px' }"
-    :duration="4200"
+    :offset="{ top: '74px', right: '18px' }"
+    :mobile-offset="{ top: '68px', left: '14px', right: '14px' }"
+    :duration="4000"
     :visible-toasts="3"
     close-button
-    theme="dark"
-    :toast-options="{ class: 'yx-sonner-toast' }"
+    :theme="inStudio ? 'light' : 'dark'"
+    :toast-options="{ class: inStudio ? 'yx-sonner-toast yx-sonner-light' : 'yx-sonner-toast yx-sonner-dark' }"
   />
   <Transition :name="viewTransition" mode="out-in">
     <div v-if="inStudio" key="studio" class="app-view-shell">
