@@ -5,14 +5,24 @@ import DialogueEditor from './DialogueEditor.vue';
 import PanelGeneration from './PanelGeneration.vue';
 import Icon from './WorkbenchIcon.vue';
 
-defineProps<{ draft: ComicDraft; panel: Panel; index: number }>();
-const emit = defineEmits<{ cast: [id: string, event: Event]; reorder: [offset: -1 | 1]; reader: [] }>();
+const props = defineProps<{ draft: ComicDraft; panel: Panel; index: number }>();
+const emit = defineEmits<{
+  cast: [id: string, event: Event];
+  reorder: [offset: -1 | 1];
+  selectPanel: [id: string];
+  reader: [];
+}>();
 
 function previewCaption(panel: Panel) {
   if (panel.generatedImage) {
     return { mock: '已采用 · 演示图', ark: '已采用 · 生成图', upload: '已采用 · 上传图' }[panel.generatedImage.source];
   }
   return panel.sketchIndex === NO_SAMPLE_SKETCH ? '待绘制分镜 · 文字排版实时预览' : '内置样例图 · 非当前文稿的生成结果';
+}
+
+function goNeighbor(offset: -1 | 1) {
+  const target = props.draft.panels[props.index + offset];
+  if (target) emit('selectPanel', target.id);
 }
 </script>
 
@@ -24,10 +34,33 @@ function previewCaption(panel: Panel) {
         <p class="editor-header-sub">{{ panel.narrative || '分镜脚本编辑' }}</p>
       </div>
       <div class="editor-header-actions">
-        <button class="square-button" :disabled="index === 0" aria-label="上移当前分镜" @click="emit('reorder', -1)">
+        <div class="panel-step-nav" role="group" aria-label="前后切换分镜">
+          <button
+            type="button"
+            class="square-button"
+            :disabled="index === 0"
+            aria-label="切换到上一格"
+            title="上一格"
+            @click="goNeighbor(-1)"
+          >
+            <Icon name="chevronLeft" :size="15" />
+          </button>
+          <span class="panel-step-counter">{{ index + 1 }} / {{ draft.panels.length }}</span>
+          <button
+            type="button"
+            class="square-button"
+            :disabled="index >= draft.panels.length - 1"
+            aria-label="切换到下一格"
+            title="下一格"
+            @click="goNeighbor(1)"
+          >
+            <Icon name="chevron" :size="15" />
+          </button>
+        </div>
+        <button class="square-button" :disabled="index === 0" aria-label="上移当前分镜" title="上移顺序" @click="emit('reorder', -1)">
           <Icon name="up" :size="15" />
         </button>
-        <button class="square-button" :disabled="index === 7" aria-label="下移当前分镜" @click="emit('reorder', 1)">
+        <button class="square-button" :disabled="index === 7" aria-label="下移当前分镜" title="下移顺序" @click="emit('reorder', 1)">
           <Icon name="arrowDown" :size="15" />
         </button>
       </div>
@@ -36,7 +69,7 @@ function previewCaption(panel: Panel) {
     <div class="storyboard-editor-scroll">
       <div class="script-preview">
         <ComicReadingPanel :draft="draft" :panel="panel" show-fallback-notice />
-        <span class="script-preview-badge">{{ previewCaption(panel) }}</span>
+        <span class="script-preview-caption">{{ previewCaption(panel) }}</span>
       </div>
 
       <PanelGeneration :draft="draft" :panel="panel" />
@@ -66,11 +99,19 @@ function previewCaption(panel: Panel) {
           </label>
         </fieldset>
         <DialogueEditor :draft="draft" :panel="panel" />
-        <label class="full-field">连续性提醒<textarea v-model="panel.continuity" rows="2" maxlength="1000" /></label>
+        <details class="script-disclosure full-field" :open="!!panel.continuity.trim()">
+          <summary>连续性提醒（选填）</summary>
+          <div class="script-disclosure-body">
+            <textarea v-model="panel.continuity" rows="2" maxlength="1000" placeholder="记录与前后格衔接的站位、光线或服装细节" />
+          </div>
+        </details>
       </div>
     </div>
 
     <footer class="editor-bottom-bar">
+      <button v-if="index < draft.panels.length - 1" type="button" class="wb-button" @click="goNeighbor(1)">
+        <span>下一格（0{{ index + 2 }}）</span>
+      </button>
       <button class="wb-button primary" @click="emit('reader')">
         <span>进入阅读预览</span>
         <Icon name="arrow" :size="15" />

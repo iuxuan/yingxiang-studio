@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
           :dir="rtl ? 'rtl' : 'ltr'" :modules="[A11y, Keyboard, Zoom]" :slides-per-view="1"
           :space-between="32" :initial-slide="unitIndex"
           :long-swipes-ratio="0.2" :long-swipes-ms="500"
-          :speed="reducedMotion ? 0 : 220" :keyboard="{ enabled: false, onlyInViewport: true, pageUpDown: false }"
+          :speed="reducedMotion ? 0 : 280" :keyboard="{ enabled: false, onlyInViewport: true, pageUpDown: false }"
           :zoom="{ maxRatio: 3, minRatio: 1 }" :a11y="{ slideLabelMessage: '第 {{index}} 组，共 {{slidesLength}} 组', containerMessage: '漫画，可滑动翻页，双击放大' }"
           @swiper="bindSlider" @slide-change="updateProgress" @zoom-change="(_swiper, nextScale) => scale = nextScale">
           <SwiperSlide v-for="unit in units" :key="unit[0]!.id">

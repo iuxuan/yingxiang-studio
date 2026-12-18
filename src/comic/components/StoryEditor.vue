@@ -5,7 +5,11 @@ import StoryboardPlanner from './StoryboardPlanner.vue';
 import ReadingSettings from './ReadingSettings.vue';
 
 defineProps<{ draft: ComicDraft }>();
-const emit = defineEmits<{ next: []; planned: [panelId: string] }>();
+const emit = defineEmits<{
+  next: [];
+  planned: [panelId: string];
+  selectPanel: [panelId: string];
+}>();
 </script>
 
 <template>
@@ -32,12 +36,21 @@ const emit = defineEmits<{ next: []; planned: [panelId: string] }>();
 
       <StoryboardPlanner :draft="draft" @planned="emit('planned', $event)" />
 
-      <div class="outline-beats">
-        <div v-for="(n, i) in [0, 4, 7]" :key="n">
-          <span>{{ ['起', '转', '落'][i] }}</span>
+      <div class="outline-beats" role="group" aria-label="关键节点快跳">
+        <button
+          v-for="(n, i) in [0, 4, 7]"
+          :key="n"
+          type="button"
+          class="outline-beat-btn"
+          @click="emit('selectPanel', draft.panels[n]!.id)"
+        >
+          <div class="outline-beat-head">
+            <span>{{ ['起', '转', '落'][i] }}</span>
+            <small>第 0{{ n + 1 }} 格 <Icon name="chevron" :size="12" /></small>
+          </div>
           <strong>{{ draft.panels[n]!.narrative || '待补充' }}</strong>
           <p>{{ draft.panels[n]!.action }}</p>
-        </div>
+        </button>
       </div>
 
       <div class="section-heading section-divider">
