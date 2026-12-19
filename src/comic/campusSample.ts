@@ -16,9 +16,9 @@ export const campusAssets = {
     turnaround: '/assets/comic/zhixia-turnaround.jpg',
   },
   'campus-club-3d': {
-    atlas: '/assets/comic/campus-club-3d-atlas.png',
-    face: '/assets/comic/zhixia-3d-face.png',
-    turnaround: '/assets/comic/zhixia-3d-turnaround.png',
+    atlas: '/assets/comic/campus-club-3d-atlas.jpg',
+    face: '/assets/comic/zhixia-3d-face.jpg',
+    turnaround: '/assets/comic/zhixia-3d-turnaround.jpg',
   },
 } as const;
 

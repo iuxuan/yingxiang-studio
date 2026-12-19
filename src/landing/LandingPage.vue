@@ -101,6 +101,16 @@ const sandboxReading = ref<ReadingPreset>(promptPresets[0]!.readingPreset);
 const openPopover = ref<'style' | 'reading' | null>(null);
 const wbSpot = ref({ x: '50%', y: '40%' });
 
+const leadCharacters = [
+  { id: 'zhixia', name: '沈知夏', role: '学姐', avatar: '/assets/comic/zhixia-3d-face.jpg' },
+  { id: 'linchuan', name: '林川', role: '新生', avatar: '/assets/showcase/view-front.jpg' },
+] as const;
+const activeLeadIdx = ref(0);
+const activeLead = computed(() => leadCharacters[activeLeadIdx.value] ?? leadCharacters[0]);
+function cycleLead() {
+  activeLeadIdx.value = (activeLeadIdx.value + 1) % leadCharacters.length;
+}
+
 const readingOptions: { id: ReadingPreset; name: string; note: string }[] = [
   { id: 'CN_PAGE', name: '国漫彩页（左到右翻页）', note: '双列或多格分页，适合常规画册阅读' },
   { id: 'KR_STRIP', name: '韩漫条漫（竖屏长条）', note: '自动纵向留白，适合手机上下滑读' },
@@ -670,7 +680,18 @@ onBeforeUnmount(() => {
                 </button>
               </div>
 
-              <label class="lp-field-label" for="lp-story-input">故事梗概（按 ⌘Enter 直接进入）</label>
+              <div class="lp-field-row">
+                <label class="lp-field-label" for="lp-story-input">故事梗概（按 ⌘Enter 直接进入）</label>
+                <button
+                  type="button"
+                  class="lp-lead-chip"
+                  :aria-label="`切换参考主角，当前：${activeLead.name}`"
+                  @click="cycleLead"
+                >
+                  <img :src="activeLead.avatar" :alt="activeLead.name" class="lp-lead-avatar">
+                  <span>锁定主角：<strong>{{ activeLead.name }}</strong></span>
+                </button>
+              </div>
               <textarea
                 id="lp-story-input"
                 v-model="sandboxPrompt"
@@ -1049,7 +1070,7 @@ onBeforeUnmount(() => {
                 @click="openLightbox(card)"
               >
                 <div class="lp-marquee-thumb">
-                  <img :src="card.src" :alt="card.title" loading="lazy" decoding="async">
+                  <img :src="card.src" :alt="card.title" decoding="async">
                 </div>
                 <div class="lp-gallery-meta">
                   <strong>{{ card.title }}</strong>
@@ -1072,7 +1093,7 @@ onBeforeUnmount(() => {
                 @click="openLightbox(card)"
               >
                 <div class="lp-marquee-thumb">
-                  <img :src="card.src" :alt="card.title" loading="lazy" decoding="async">
+                  <img :src="card.src" :alt="card.title" decoding="async">
                 </div>
                 <div class="lp-gallery-meta">
                   <strong>{{ card.title }}</strong>

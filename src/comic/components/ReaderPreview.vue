@@ -8,8 +8,8 @@ import StoryboardReview from './StoryboardReview.vue';
 import Icon from './WorkbenchIcon.vue';
 import '../reader.css';
 
-const props = defineProps<{ draft: ComicDraft; warnings: string[]; saving?: boolean; saveLabel?: string }>();
-const emit = defineEmits<{ edit: [id: string]; settings: []; export: []; exportPng: [preset: ReadingPreset]; save: [] }>();
+const props = defineProps<{ draft: ComicDraft; warnings: string[]; saving?: boolean; saveLabel?: string; fullscreen?: boolean }>();
+const emit = defineEmits<{ edit: [id: string]; settings: []; export: []; exportPng: [preset: ReadingPreset]; save: []; toggleFullscreen: [] }>();
 
 const mode = ref<'read' | 'review'>('read');
 const currentPanelId = ref(props.draft.panels[0]?.id || '');
@@ -131,6 +131,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissMenu));
           >
             <Icon :name="mode === 'read' ? 'note' : 'book'" :size="16" />
             <span>{{ mode === 'read' ? '分镜审阅' : '继续阅读' }}</span>
+          </button>
+          <button
+            type="button"
+            class="reader-fullscreen-toggle"
+            :aria-label="fullscreen ? '退出全屏阅读' : '全屏沉浸阅读'"
+            :aria-pressed="!!fullscreen"
+            :title="fullscreen ? '退出全屏（Esc）' : '全屏阅读'"
+            @click="emit('toggleFullscreen')"
+          >
+            <Icon :name="fullscreen ? 'minimize' : 'expand'" :size="16" />
           </button>
           <details ref="menu" class="reader-menu" @keydown.esc.stop.prevent="closeMenu">
             <summary aria-label="阅读设置与保存"><Icon name="settings" :size="18" /></summary>
