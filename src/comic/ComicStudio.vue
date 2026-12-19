@@ -49,6 +49,7 @@ const utilityKind = ref<'project' | 'settings' | 'help' | 'reference'>('help');
 const referenceIndex = ref(0);
 const mobileSearch = ref(false);
 const activeSearchIdx = ref(0);
+const readerFullscreen = ref(false);
 
 const VIEW_ORDER: Record<WorkspaceView, number> = {
   home: 0,
@@ -222,6 +223,7 @@ watch(view, (next, prev) => {
   mobilePreview.value = false;
   openDropdown.value = null;
   mobileMenuOpen.value = false;
+  if (next !== 'reader') readerFullscreen.value = false;
 });
 
 watch(characterIndex, (next, prev) => {
@@ -260,6 +262,7 @@ function keySearch(event: KeyboardEvent) {
     queryOpen.value = false;
     mobileSearch.value = false;
     mobileMenuOpen.value = false;
+    readerFullscreen.value = false;
   }
 }
 
@@ -286,6 +289,7 @@ onBeforeUnmount(() => {
     :class="{
       'is-hub-view': view === 'home',
       'reader-workspace': view === 'reader',
+      'is-reader-fullscreen': view === 'reader' && readerFullscreen,
     }"
   >
     <a class="skip-link" href="#comic-main" @click.prevent="workspace?.focus()">跳到主要内容</a>
@@ -552,11 +556,13 @@ onBeforeUnmount(() => {
           :warnings="warnings"
           :saving="saving"
           :save-label="saveLabel"
+          :fullscreen="readerFullscreen"
           @edit="openPanel"
           @save="save"
           @settings="showUtility('settings')"
           @export="exportDraft"
           @export-png="openPngExport"
+          @toggle-fullscreen="readerFullscreen = !readerFullscreen"
         />
       </main>
 

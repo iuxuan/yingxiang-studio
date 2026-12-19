@@ -67,44 +67,48 @@ function goNeighbor(offset: -1 | 1) {
     </header>
 
     <div class="storyboard-editor-scroll">
-      <div class="script-preview">
-        <ComicReadingPanel :draft="draft" :panel="panel" show-fallback-notice />
-        <span class="script-preview-caption">{{ previewCaption(panel) }}</span>
+      <div class="script-preview-pane">
+        <div class="script-preview">
+          <ComicReadingPanel :draft="draft" :panel="panel" show-fallback-notice />
+          <span class="script-preview-caption">{{ previewCaption(panel) }}</span>
+        </div>
       </div>
 
-      <PanelGeneration :draft="draft" :panel="panel" />
+      <div class="script-form-pane">
+        <PanelGeneration :draft="draft" :panel="panel" />
 
-      <div class="script-fields">
-        <label class="full-field">叙事目的<input v-model="panel.narrative" maxlength="1000"></label>
-        <label>
-          景别
-          <select v-model="panel.shot">
-            <option v-for="shot in shotOptions" :key="shot.id" :value="shot.id">{{ shot.name }}</option>
-          </select>
-        </label>
-        <label>视角<input v-model="panel.angle" maxlength="1000"></label>
-        <label class="full-field">主要动作<textarea v-model="panel.action" rows="2" maxlength="1000" /></label>
-        <label>场景<input v-model="panel.scene" maxlength="1000"></label>
-        <label>情绪<input v-model="panel.emotion" maxlength="1000"></label>
-        <fieldset class="script-cast full-field">
-          <legend>出场角色</legend>
-          <label v-for="character in draft.characters" :key="character.id">
-            <input
-              type="checkbox"
-              :checked="panel.characterIds.includes(character.id)"
-              :disabled="panel.characterIds.length === 1 && panel.characterIds.includes(character.id)"
-              @change="emit('cast', character.id, $event)"
-            >
-            {{ character.name || '未命名角色' }}
+        <div class="script-fields">
+          <label class="full-field">叙事目的<input v-model="panel.narrative" maxlength="1000"></label>
+          <label>
+            景别
+            <select v-model="panel.shot">
+              <option v-for="shot in shotOptions" :key="shot.id" :value="shot.id">{{ shot.name }}</option>
+            </select>
           </label>
-        </fieldset>
-        <DialogueEditor :draft="draft" :panel="panel" />
-        <details class="script-disclosure full-field" :open="!!panel.continuity.trim()">
-          <summary>连续性提醒（选填）</summary>
-          <div class="script-disclosure-body">
-            <textarea v-model="panel.continuity" rows="2" maxlength="1000" placeholder="记录与前后格衔接的站位、光线或服装细节" />
-          </div>
-        </details>
+          <label>视角<input v-model="panel.angle" maxlength="1000"></label>
+          <label class="full-field">主要动作<textarea v-model="panel.action" rows="2" maxlength="1000" /></label>
+          <label>场景<input v-model="panel.scene" maxlength="1000"></label>
+          <label>情绪<input v-model="panel.emotion" maxlength="1000"></label>
+          <fieldset class="script-cast full-field">
+            <legend>出场角色</legend>
+            <label v-for="character in draft.characters" :key="character.id">
+              <input
+                type="checkbox"
+                :checked="panel.characterIds.includes(character.id)"
+                :disabled="panel.characterIds.length === 1 && panel.characterIds.includes(character.id)"
+                @change="emit('cast', character.id, $event)"
+              >
+              {{ character.name || '未命名角色' }}
+            </label>
+          </fieldset>
+          <DialogueEditor :draft="draft" :panel="panel" />
+          <details class="script-disclosure full-field" :open="!!panel.continuity.trim()">
+            <summary>连续性提醒（选填）</summary>
+            <div class="script-disclosure-body">
+              <textarea v-model="panel.continuity" rows="2" maxlength="1000" placeholder="记录与前后格衔接的站位、光线或服装细节" />
+            </div>
+          </details>
+        </div>
       </div>
     </div>
 

@@ -25,6 +25,7 @@ import {
   ListFilter,
   Maximize2,
   Menu,
+  Minimize2,
   Palette,
   PenTool,
   Plus,
@@ -79,6 +80,7 @@ const icons: Record<string, Component> = {
   compass: Compass,
   menu: Menu,
   expand: Maximize2,
+  minimize: Minimize2,
   eye: Eye,
 };
 
