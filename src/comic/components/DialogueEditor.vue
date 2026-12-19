@@ -117,9 +117,6 @@ function unassignedSpeakerLabel(kind: string) {
           <span>{{ option.name }}</span>
         </label>
       </div>
-      <p class="placement-hint">
-        默认画外下方，不遮挡画面；画内文字超过画面高度三分之一或溢出时，会自动退到画外下方显示。
-      </p>
     </fieldset>
 
     <p v-if="!panel.dialogues.length" class="dialogue-empty">

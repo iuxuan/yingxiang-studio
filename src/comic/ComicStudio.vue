@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { panelArtIndex, styleOptions, type StylePreset } from './draft.ts';
-import { applyReadingPreset, type ReadingPreset } from './reading.ts';
+import { applyReadingPreset, currentReadingPreset, readingPresets, type ReadingPreset } from './reading.ts';
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { useComicWorkspace, workflow, type WorkspaceView } from './useComicWorkspace.ts';
@@ -115,6 +115,22 @@ function submitSearchSelection() {
 
 const isCreateActive = computed(() => view.value === 'story' || view.value === 'storyboard' || view.value === 'reader');
 const isLibraryActive = computed(() => view.value === 'characters');
+const activeStyleName = computed(() =>
+  (styleOptions.find(s => s.id === draft.value.stylePreset)?.name ?? '3D 半写实二次元').replace(/\s*·\s*/g, ' '),
+);
+const activeReadingName = computed(
+  () => readingPresets.find(r => r.id === currentReadingPreset(draft.value))?.name ?? '国漫彩页',
+);
+const shortSavedTime = computed(() => {
+  const date = new Date(draft.value.updatedAt);
+  if (Number.isNaN(date.getTime())) return '刚刚';
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+});
 
 function go(target: WorkspaceView) {
   openDropdown.value = null;
@@ -329,21 +345,21 @@ onBeforeUnmount(() => {
             <Transition name="af-pop">
               <div v-if="openDropdown === 'create'" class="af-dropdown" role="menu">
                 <button type="button" role="menuitem" @click="openDropdown = null; ask('reset')">
-                  <span class="af-dd-icon tone-orange"><Icon name="plus" :size="15" /></span>
-                  <span><strong>新建漫画作品</strong><small>从新样例开始八格创作</small></span>
+                  <Icon name="plus" :size="15" />
+                  <span>新建漫画作品</span>
                 </button>
                 <div class="af-dd-divider" />
                 <button type="button" role="menuitem" :class="{ active: view === 'story' }" @click="go('story')">
-                  <span class="af-dd-icon tone-amber"><Icon name="note" :size="15" /></span>
-                  <span><strong>构思与大纲</strong><small>写故事梗概与 AI 规划分镜</small></span>
+                  <Icon name="note" :size="15" />
+                  <span>构思与大纲</span>
                 </button>
                 <button type="button" role="menuitem" :class="{ active: view === 'storyboard' }" @click="go('storyboard')">
-                  <span class="af-dd-icon tone-rose"><Icon name="panels" :size="15" /></span>
-                  <span><strong>分镜脚本</strong><small>单格出图、道具与对白排版</small></span>
+                  <Icon name="panels" :size="15" />
+                  <span>分镜脚本</span>
                 </button>
                 <button type="button" role="menuitem" :class="{ active: view === 'reader' }" @click="go('reader')">
-                  <span class="af-dd-icon tone-indigo"><Icon name="book" :size="15" /></span>
-                  <span><strong>阅读预览</strong><small>条漫/页漫沉浸阅读与导出</small></span>
+                  <Icon name="book" :size="15" />
+                  <span>阅读预览</span>
                 </button>
               </div>
             </Transition>
@@ -364,16 +380,16 @@ onBeforeUnmount(() => {
             <Transition name="af-pop">
               <div v-if="openDropdown === 'library'" class="af-dropdown" role="menu">
                 <button type="button" role="menuitem" :class="{ active: view === 'characters' }" @click="go('characters')">
-                  <span class="af-dd-icon tone-violet"><Icon name="people" :size="15" /></span>
-                  <span><strong>角色设定与四视图</strong><small>锁定多角度参考与服装</small></span>
+                  <Icon name="people" :size="15" />
+                  <span>角色设定与四视图</span>
                 </button>
                 <button type="button" role="menuitem" @click="openScenes">
-                  <span class="af-dd-icon tone-sky"><Icon name="scene" :size="15" /></span>
-                  <span><strong>场景与道具索引</strong><small>跨格复用与遮挡管理</small></span>
+                  <Icon name="scene" :size="15" />
+                  <span>场景与道具索引</span>
                 </button>
                 <button type="button" role="menuitem" @click="showUtility('settings')">
-                  <span class="af-dd-icon tone-pink"><Icon name="palette" :size="15" /></span>
-                  <span><strong>画风与阅读预设</strong><small>四大画风与三种版式</small></span>
+                  <Icon name="palette" :size="15" />
+                  <span>画风与阅读预设</span>
                 </button>
               </div>
             </Transition>
@@ -453,7 +469,6 @@ onBeforeUnmount(() => {
             @click="save"
           >
             <Icon name="save" :size="15" />
-            <span v-if="dirty" class="af-dirty-dot" aria-hidden="true" />
             <span class="af-utility-label">{{ saving ? '保存中…' : '保存' }}</span>
           </button>
 
@@ -723,151 +738,251 @@ onBeforeUnmount(() => {
     </Transition>
 
     <!-- Confirmation Dialog -->
-    <dialog ref="modal" class="workbench-dialog" aria-labelledby="draft-confirm-title" @click.self="modal?.close()">
-      <div class="dialog-title">
+    <dialog ref="modal" class="workbench-dialog confirm-dialog" aria-labelledby="draft-confirm-title" @click.self="modal?.close()">
+      <div class="dialog-head">
         <h2 id="draft-confirm-title">{{ pending === 'reset' ? '新建漫画草稿？' : pending === 'reload' ? '重新读取草稿？' : '替换原记录？' }}</h2>
-        <button class="square-button" aria-label="关闭确认" @click="modal?.close()"><Icon name="close" :size="16" /></button>
+        <button type="button" class="dialog-close" aria-label="关闭确认" @click="modal?.close()"><Icon name="close" :size="16" /></button>
       </div>
-      <p>
-        {{
-          pending === 'reset'
-            ? accountId
-              ? '新建将关闭当前未保存的修改；账号中已有项目会完整保留。'
-              : '页面中未保存的修改会被替换。原本已保存的记录将保留，直到你再次点击保存。'
-            : pending === 'reload'
-              ? '重新读取会替换页面中未保存的内容，建议先下载备份。'
-              : '原记录无法识别，确认后会用当前草稿替换它。请先下载原记录备份。'
-        }}
-      </p>
-      <div class="dialog-actions">
-        <button class="wb-button" @click="modal?.close()">取消</button>
-        <button class="wb-button primary" @click="confirmAction">
-          {{ pending === 'reset' ? '新建样例草稿' : pending === 'reload' ? '重新读取' : '确认替换并保存' }}
-        </button>
+      <div class="dialog-body">
+        <p class="dialog-lead">
+          {{
+            pending === 'reset'
+              ? accountId
+                ? '新建将关闭当前未保存的修改；账号中已有项目会完整保留。'
+                : '页面中未保存的修改会被替换。原本已保存的记录将保留，直到你再次点击保存。'
+              : pending === 'reload'
+                ? '重新读取会替换页面中未保存的内容，建议先下载备份。'
+                : '原记录无法识别，确认后会用当前草稿替换它。请先下载原记录备份。'
+          }}
+        </p>
+      </div>
+      <div class="dialog-footer">
+        <div class="dialog-footer-actions">
+          <button type="button" class="wb-button dialog-ghost-btn" @click="modal?.close()">取消</button>
+          <button type="button" class="wb-button primary" @click="confirmAction">
+            {{ pending === 'reset' ? '新建样例草稿' : pending === 'reload' ? '重新读取' : '确认替换并保存' }}
+          </button>
+        </div>
       </div>
     </dialog>
 
     <!-- Utility Dialog (Projects / Settings / Help / Reference) -->
     <dialog
       ref="utility"
-      :class="['workbench-dialog', { 'reference-dialog': utilityKind === 'reference' }]"
+      :class="['workbench-dialog', `dialog-kind-${utilityKind}`, { 'reference-dialog': utilityKind === 'reference' }]"
       aria-labelledby="utility-title"
       @click.self="closeUtility"
     >
-      <div class="dialog-title">
+      <div class="dialog-head">
         <h2 id="utility-title">
-          {{ { project: '我的作品与保存', settings: '画风与阅读设置', help: '映想漫画 · 创作指南', reference: '预设造型参考' }[utilityKind] }}
+          {{ { project: '我的作品与保存', settings: '画风与阅读设置', help: '创作指南', reference: '预设造型参考' }[utilityKind] }}
         </h2>
-        <button class="square-button" aria-label="关闭窗口" @click="closeUtility"><Icon name="close" :size="16" /></button>
+        <button type="button" class="dialog-close" aria-label="关闭窗口" @click="closeUtility"><Icon name="close" :size="16" /></button>
       </div>
 
       <template v-if="utilityKind === 'project'">
-        <label>
-          作品名字
-          <input v-model="draft.title" :disabled="saving || (!!projects && !projects.initialized)" maxlength="80">
-        </label>
-        <div class="project-statistics">
-          <div><strong>02</strong><span>主要角色</span></div>
-          <div><strong>08</strong><span>分镜草稿</span></div>
-          <div><strong>{{ draft.version }}</strong><span>版本</span></div>
-        </div>
-        <p class="quiet-note">
-          最近保存：{{ new Date(draft.updatedAt).toLocaleString('zh-CN') }}。{{ accountId ? '作品已保存至云端账号，可随时导出完整备份包（.zip）。' : '访客草稿保存在当前浏览器。' }}
-        </p>
-        <div class="dialog-actions">
-          <button type="button" class="wb-button" @click="openPngExport()">导出漫画 PNG / PDF</button>
-          <button type="button" class="wb-button" @click="exportDraft">下载 JSON 备份</button>
-          <button
-            v-if="projects"
-            type="button"
-            class="wb-button"
-            :disabled="saving || !projects.initialized || projects.id !== draft.id"
-            @click="exportBackupZip"
-          >
-            下载完整备份包（.zip）
-          </button>
-          <button
-            type="button"
-            class="wb-button primary"
-            :disabled="saving || (!!projects && !projects.initialized)"
-            @click="save"
-          >
-            {{ saving ? '处理中…' : '保存漫画' }}
-          </button>
+        <div class="dialog-body project-dialog-body">
+          <!-- Comic Cover + Editable Title + Compact Metadata -->
+          <div class="project-hero-row">
+            <div class="project-cover-frame" aria-hidden="true">
+              <AssetTile
+                :preset="draft.samplePreset"
+                :generated="draft.panels[0]?.generatedImage"
+                :index="panelArtIndex(draft.panels[0]!)"
+                :label="draft.title || '当前漫画封面'"
+              />
+            </div>
+            <div class="project-hero-info">
+              <label class="project-title-field">
+                <span class="sr-only">作品名字</span>
+                <input
+                  v-model="draft.title"
+                  class="project-title-input"
+                  :disabled="saving || (!!projects && !projects.initialized)"
+                  maxlength="80"
+                  placeholder="输入漫画标题…"
+                >
+                <Icon name="pen" :size="14" class="project-title-edit-icon" />
+              </label>
+
+              <p class="project-meta-summary">
+                <span>{{ activeStyleName }}</span>
+                <span class="meta-dot" aria-hidden="true">·</span>
+                <span>{{ activeReadingName }}</span>
+              </p>
+
+              <p class="project-meta-counts">
+                <span>{{ draft.characters.length }} 位角色</span>
+                <span class="meta-dot" aria-hidden="true">·</span>
+                <span>{{ draft.panels.length }} 格分镜</span>
+                <span class="meta-dot" aria-hidden="true">·</span>
+                <span>第 {{ draft.version }} 版</span>
+              </p>
+
+              <p class="project-sync-pill" :class="{ dirty }">
+                <span>{{ dirty ? '未保存' : `已保存 ${shortSavedTime}` }}</span>
+                <span class="meta-dot" aria-hidden="true">/</span>
+                <span>{{ accountId ? '云端' : '本地草稿' }}</span>
+              </p>
+            </div>
+          </div>
+
+          <!-- Clean Hairline Action List -->
+          <div class="dialog-action-list" role="group" aria-label="导出与备份">
+            <button type="button" class="dialog-action-row" @click="openPngExport()">
+              <Icon name="download" :size="16" class="dialog-action-glyph" />
+              <strong>导出漫画 PNG / PDF</strong>
+              <Icon name="chevron" :size="16" class="dialog-action-arrow" />
+            </button>
+
+            <button type="button" class="dialog-action-row" @click="exportDraft">
+              <Icon name="note" :size="16" class="dialog-action-glyph" />
+              <strong>下载 JSON 备份</strong>
+              <Icon name="chevron" :size="16" class="dialog-action-arrow" />
+            </button>
+
+            <button
+              v-if="projects"
+              type="button"
+              class="dialog-action-row"
+              :disabled="saving || !projects.initialized || projects.id !== draft.id"
+              @click="exportBackupZip"
+            >
+              <Icon name="folder" :size="16" class="dialog-action-glyph" />
+              <strong>下载完整备份包（.zip）</strong>
+              <Icon name="chevron" :size="16" class="dialog-action-arrow" />
+            </button>
+          </div>
+
+          <!-- Cloud Account Projects (Signed-in only) -->
+          <section v-if="projects" class="account-projects" aria-labelledby="account-projects-title">
+            <div class="mini-section-heading">
+              <h3 id="account-projects-title">账号中的作品</h3>
+              <button type="button" class="dialog-link-btn" :disabled="saving" @click="refreshProjects?.()">刷新</button>
+            </div>
+            <p v-if="projects.error || storageWarning" class="account-error" role="alert">{{ projects.error || storageWarning }}</p>
+            <p v-if="!projects.projects.length && projects.initialized" class="empty-state">还没有保存的漫画，点击下方保存或导入备份包即可。</p>
+            <div v-for="item in projects.projects" :key="item.id" class="account-project-item">
+              <button
+                type="button"
+                class="account-project-row"
+                :disabled="saving"
+                :aria-current="item.id === projects.id ? 'true' : undefined"
+                @click="chooseProject(item.id)"
+              >
+                <Icon name="book" :size="17" />
+                <span>
+                  <strong>{{ item.title }}</strong>
+                  <small>第 {{ item.version }} 版 · {{ new Date(item.updatedAt).toLocaleString('zh-CN') }}</small>
+                </span>
+                <span v-if="item.id === projects.id" class="project-active-tag">当前</span>
+                <Icon v-else name="chevron" :size="15" />
+              </button>
+              <button
+                type="button"
+                class="account-project-delete"
+                :disabled="saving"
+                :aria-label="`删除项目《${item.title}》`"
+                @click="deleteSavedProject(item.id, item.title)"
+              >
+                删除
+              </button>
+            </div>
+            <div class="account-projects-tools">
+              <button v-if="projects.nextCursor" type="button" class="wb-button dialog-compact-btn" :disabled="saving" @click="refreshProjects?.(true)">加载更多</button>
+              <button type="button" class="wb-button dialog-compact-btn" :disabled="saving || !projects.initialized" @click="closeUtility(); ask('reset')">
+                <Icon name="plus" :size="14" />
+                <span>新建漫画</span>
+              </button>
+              <label class="wb-button dialog-compact-btn backup-import-trigger" :class="{ disabled: saving || !projects.initialized }">
+                <Icon name="upload" :size="14" />
+                <span>导入备份包（.zip）</span>
+                <input type="file" accept=".zip,application/zip" :disabled="saving || !projects.initialized" @change="onImportBackup">
+              </label>
+              <button v-if="hasLocalDraft" type="button" class="wb-button dialog-compact-btn" :disabled="saving || !projects.initialized" @click="importLocalDraft">载入旧本地稿</button>
+            </div>
+          </section>
         </div>
 
-        <section v-if="projects" class="account-projects" aria-labelledby="account-projects-title">
-          <div class="mini-section-heading">
-            <h3 id="account-projects-title">账号中的作品</h3>
-            <button type="button" :disabled="saving" @click="refreshProjects?.()">刷新列表</button>
-          </div>
-          <p v-if="projects.error || storageWarning" class="account-error" role="alert">{{ projects.error || storageWarning }}</p>
-          <p v-if="!projects.projects.length && projects.initialized" class="empty-state">还没有保存的漫画，点击保存或导入备份包即可。</p>
-          <div v-for="item in projects.projects" :key="item.id" class="account-project-item">
+        <div class="dialog-footer">
+          <div class="dialog-footer-actions">
+            <button type="button" class="wb-button dialog-ghost-btn" @click="closeUtility">关闭</button>
             <button
               type="button"
-              class="account-project-row"
-              :disabled="saving"
-              :aria-current="item.id === projects.id ? 'true' : undefined"
-              @click="chooseProject(item.id)"
+              class="wb-button primary"
+              :disabled="saving || (!!projects && !projects.initialized)"
+              @click="save"
             >
-              <Icon name="book" :size="20" />
-              <span>
-                <strong>{{ item.title }}</strong>
-                <small>v{{ item.version }} · {{ new Date(item.updatedAt).toLocaleString('zh-CN') }}</small>
-              </span>
-              <Icon name="chevron" :size="16" />
-            </button>
-            <button
-              type="button"
-              class="account-project-delete"
-              :disabled="saving"
-              :aria-label="`删除项目《${item.title}》`"
-              @click="deleteSavedProject(item.id, item.title)"
-            >
-              删除
+              <Icon name="save" :size="15" />
+              <span>{{ saving ? '正在保存…' : '保存漫画' }}</span>
             </button>
           </div>
-          <div class="dialog-actions">
-            <button v-if="projects.nextCursor" type="button" class="wb-button" :disabled="saving" @click="refreshProjects?.(true)">加载更多</button>
-            <button type="button" class="wb-button" :disabled="saving || !projects.initialized" @click="closeUtility(); ask('reset')">新建漫画</button>
-            <label class="wb-button backup-import-trigger" :class="{ disabled: saving || !projects.initialized }">
-              导入完整备份包（.zip）
-              <input type="file" accept=".zip,application/zip" :disabled="saving || !projects.initialized" @change="onImportBackup">
-            </label>
-            <button v-if="hasLocalDraft" type="button" class="wb-button" :disabled="saving || !projects.initialized" @click="importLocalDraft">载入旧本地稿</button>
-          </div>
-        </section>
+        </div>
       </template>
 
       <template v-else-if="utilityKind === 'settings'">
-        <fieldset class="wb-style-options dialog-style-options">
-          <legend>画风偏好</legend>
-          <label v-for="style in styleOptions" :key="style.id" :class="{ selected: draft.stylePreset === style.id }">
-            <input v-model="draft.stylePreset" type="radio" name="dialog-style" :value="style.id">
-            <strong>{{ style.name }}</strong>
-          </label>
-        </fieldset>
-        <ReadingSettings :draft="draft" />
-        <p class="quiet-note">画风用于后续出图，阅读版式独立保存；切换版式不会重绘已有图片。</p>
-        <div class="dialog-actions">
-          <button class="wb-button" @click="closeUtility">完成设置</button>
-          <button class="wb-button primary" @click="closeUtility(); go('reader')">查看阅读稿</button>
+        <div class="dialog-body">
+          <fieldset class="wb-style-options dialog-style-options">
+            <legend>画风偏好</legend>
+            <label v-for="style in styleOptions" :key="style.id" :class="{ selected: draft.stylePreset === style.id }">
+              <input v-model="draft.stylePreset" type="radio" name="dialog-style" :value="style.id">
+              <strong>{{ style.name }}</strong>
+            </label>
+          </fieldset>
+          <ReadingSettings :draft="draft" />
+        </div>
+        <div class="dialog-footer">
+          <div class="dialog-footer-actions">
+            <button type="button" class="wb-button dialog-ghost-btn" @click="closeUtility">完成</button>
+            <button type="button" class="wb-button primary" @click="closeUtility(); go('reader')">查看阅读稿</button>
+          </div>
         </div>
       </template>
 
       <template v-else-if="utilityKind === 'reference'">
-        <AssetTile :preset="draft.samplePreset" :index="referenceIndex" label="预先制作的角色造型样例" />
-        <p>这是内置造型样例，修改文字不会自动改变这张图。</p>
+        <div class="dialog-body reference-dialog-body">
+          <AssetTile :preset="draft.samplePreset" :index="referenceIndex" label="预先制作的角色造型样例" />
+        </div>
       </template>
 
       <template v-else>
-        <ol class="workbench-help">
-          <li><strong>构思与大纲</strong><p>写下故事梗概，选择画风与阅读版式，一键规划八格结构。</p></li>
-          <li><strong>角色设定与四视图</strong><p>完善外观与穿搭，上传脸部与四视图参考并确认角色版本。</p></li>
-          <li><strong>分镜脚本与出图</strong><p>调整镜头、道具遮挡与独立对白，逐格生成并对照采用。</p></li>
-          <li><strong>沉浸阅读与导出</strong><p>在条漫或页漫模式预览成片，导出高清 PNG、多页 PDF 或备份包。</p></li>
-        </ol>
+        <div class="dialog-body">
+          <ol class="workbench-help">
+            <li>
+              <span class="help-step-num" aria-hidden="true">01</span>
+              <div>
+                <strong>构思与大纲</strong>
+                <p>写下梗概，规划八格结构。</p>
+              </div>
+            </li>
+            <li>
+              <span class="help-step-num" aria-hidden="true">02</span>
+              <div>
+                <strong>角色设定与四视图</strong>
+                <p>上传参考图并锁定角色版本。</p>
+              </div>
+            </li>
+            <li>
+              <span class="help-step-num" aria-hidden="true">03</span>
+              <div>
+                <strong>分镜脚本与出图</strong>
+                <p>编排镜头与对白，逐格出图。</p>
+              </div>
+            </li>
+            <li>
+              <span class="help-step-num" aria-hidden="true">04</span>
+              <div>
+                <strong>沉浸阅读与导出</strong>
+                <p>全屏预览，导出 PNG 或 PDF。</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+        <div class="dialog-footer">
+          <div class="dialog-footer-actions">
+            <button type="button" class="wb-button primary" @click="closeUtility">知道了</button>
+          </div>
+        </div>
       </template>
     </dialog>
 

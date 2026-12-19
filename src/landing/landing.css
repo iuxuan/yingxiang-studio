@@ -447,6 +447,7 @@
 
 .lp-title-phrase {
   display: inline-block;
+  white-space: nowrap;
   animation: lp-phrase-rise 0.58s var(--ease) both;
 }
 
@@ -841,31 +842,14 @@
   background: rgba(242, 92, 25, 0.16);
 }
 
-.lp-select-opt-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.lp-select-opt-copy strong {
+.lp-select-option strong {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--ink-on-dark);
 }
 
-.lp-select-option.selected .lp-select-opt-copy strong {
+.lp-select-option.selected strong {
   color: #ff9c6e;
-}
-
-.lp-select-opt-copy small {
-  font-size: var(--text-sm);
-  color: var(--muted-on-dark);
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .lp-select-check {
@@ -954,28 +938,74 @@
 }
 
 .lp-ruled-list {
-  list-style: none;
+  display: flex;
+  flex-direction: column;
   margin: 4px 0 8px;
-  padding: 0;
   width: 100%;
   border-top: 1px solid var(--hairline);
 }
 
-.lp-ruled-list li {
-  padding: 16px 0;
+.lp-ruled-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 14px 16px 18px;
+  border: 0;
   border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease), padding-left 0.22s var(--ease);
 }
 
-.lp-ruled-list h3 {
+.lp-ruled-btn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleY(0);
+  transition: transform 0.24s var(--ease);
+}
+
+.lp-ruled-btn:hover {
+  background: rgba(13, 16, 23, 0.025);
+}
+
+.lp-ruled-btn.active {
+  background: #ffffff;
+  padding-left: 22px;
+  box-shadow: 0 8px 20px -16px rgba(13, 16, 23, 0.16);
+}
+
+.lp-ruled-btn.active::before {
+  transform: scaleY(1);
+}
+
+.lp-ruled-num {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #94a3b8;
+  flex-shrink: 0;
+  transition: color 0.18s var(--ease);
+}
+
+.lp-ruled-btn.active .lp-ruled-num,
+.lp-ruled-btn:hover .lp-ruled-num {
+  color: var(--accent);
+}
+
+.lp-ruled-btn strong {
   font-size: var(--text-body);
   font-weight: 700;
   color: var(--ink);
-  margin-bottom: 4px;
-}
-
-.lp-ruled-list p {
-  font-size: var(--text-body);
-  color: var(--ink-muted);
+  line-height: 1.4;
 }
 
 .lp-editorial-stage {
@@ -1812,6 +1842,234 @@
   }
   .lp-marquee-thumb {
     height: 248px;
+  }
+}
+
+/* ============================================================================
+   React Bits-Inspired Kinetic Motion Layer for Landing Page
+   ============================================================================ */
+
+/* Hero Interactive Architectural Dot-Grid Spotlight */
+.lp-hero {
+  isolation: isolate;
+}
+
+.lp-hero-grid-aura {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: radial-gradient(rgba(13, 16, 23, 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image:
+    radial-gradient(520px circle at var(--hero-mx, 50%) var(--hero-my, 24%), rgba(0, 0, 0, 0.85), transparent 72%),
+    radial-gradient(70% 42% at 50% 10%, rgba(0, 0, 0, 0.35), transparent 75%);
+  mask-image:
+    radial-gradient(520px circle at var(--hero-mx, 50%) var(--hero-my, 24%), rgba(0, 0, 0, 0.85), transparent 72%),
+    radial-gradient(70% 42% at 50% 10%, rgba(0, 0, 0, 0.35), transparent 75%);
+}
+
+.lp-hero-grid-aura::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    420px circle at var(--hero-mx, 50%) var(--hero-my, 24%),
+    rgba(242, 92, 25, 0.11),
+    transparent 68%
+  );
+  opacity: var(--hero-active, 0);
+  transition: opacity 0.3s ease;
+}
+
+.lp-hero-header,
+.lp-stage-wrap {
+  position: relative;
+  z-index: 1;
+}
+
+/* BlurText Staggered Reveal + ShinyText Vermilion Shimmer */
+.lp-blur-char {
+  display: inline-block;
+  animation: lpBlurReveal 0.52s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--ci, 0) * 28ms) both;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes lpBlurReveal {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.lp-shiny-accent .lp-blur-char {
+  background: linear-gradient(
+    115deg,
+    #e04808 0%,
+    #f25c19 36%,
+    #ffad75 50%,
+    #f25c19 64%,
+    #e04808 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    lpBlurReveal 0.52s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--ci, 0) * 28ms) both,
+    lpShinySweep 5.2s ease-in-out 1.1s infinite;
+}
+
+@keyframes lpShinySweep {
+  0%, 100% {
+    background-position: 100% 0;
+  }
+  50% {
+    background-position: 0% 0;
+  }
+}
+
+/* Magnetic Pull on Primary CTAs */
+.lp-magnet {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1.4, 0.36, 1),
+    background-color 0.18s var(--ease),
+    box-shadow 0.2s var(--ease);
+  will-change: transform;
+}
+
+.lp-magnet:hover {
+  transform: translate3d(var(--mag-x, 0px), calc(var(--mag-y, 0px) - 2px), 0);
+}
+
+/* Per-Card TiltedCard + Specular Radial Glare */
+.lp-rb-tilt {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: perspective(950px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, calc(var(--tilting, 0) * -4px), 0);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.2s ease;
+  will-change: transform;
+}
+
+.lp-rb-tilt img {
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0) scale(calc(1 + var(--tilting, 0) * 0.045));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.lp-glare-layer {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    280px circle at var(--gx, 50%) var(--gy, 50%),
+    rgba(255, 255, 255, 0.38) 0%,
+    rgba(255, 255, 255, 0.08) 42%,
+    transparent 70%
+  );
+  mix-blend-mode: overlay;
+  opacity: var(--tilting, 0);
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Obsidian Bands: Architectural Dot Grid + Magic Bento Cross-Card Border Glow */
+.lp-ink-dotgrid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(520px circle at var(--wb-mx, 50%) var(--wb-my, 40%), rgba(0, 0, 0, 0.9), transparent 74%);
+  mask-image: radial-gradient(520px circle at var(--wb-mx, 50%) var(--wb-my, 40%), rgba(0, 0, 0, 0.9), transparent 74%);
+  opacity: 0.72;
+}
+
+.lp-closing-dotgrid {
+  -webkit-mask-image:
+    radial-gradient(460px circle at var(--close-mx, 50%) var(--close-my, 50%), rgba(0, 0, 0, 0.95), transparent 72%),
+    radial-gradient(60% 70% at 50% 50%, rgba(0, 0, 0, 0.35), transparent 76%);
+  mask-image:
+    radial-gradient(460px circle at var(--close-mx, 50%) var(--close-my, 50%), rgba(0, 0, 0, 0.95), transparent 72%),
+    radial-gradient(60% 70% at 50% 50%, rgba(0, 0, 0, 0.35), transparent 76%);
+}
+
+.lp-ink-bento-card {
+  position: relative;
+  border-radius: 18px;
+}
+
+.lp-workbench-editor.lp-ink-bento-card {
+  padding: 24px;
+  background: linear-gradient(180deg, rgba(24, 28, 40, 0.92) 0%, rgba(15, 18, 26, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 52px -24px rgba(0, 0, 0, 0.65);
+}
+
+.lp-bento-border {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: radial-gradient(
+    280px circle at var(--mx, -999px) var(--my, -999px),
+    rgba(255, 138, 76, 0.95),
+    rgba(255, 255, 255, 0.35) 45%,
+    transparent 74%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: var(--glow, 0);
+  transition: opacity 0.24s ease;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.lp-bento-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--mx, -999px) var(--my, -999px),
+    rgba(242, 92, 25, 0.12),
+    transparent 70%
+  );
+  opacity: var(--inside, 0);
+  transition: opacity 0.24s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.lp-workbench-editor.lp-ink-bento-card > *:not(.lp-bento-border):not(.lp-bento-glow) {
+  position: relative;
+  z-index: 2;
+}
+
+.lp-workbench-editor.lp-ink-bento-card > .lp-workbench-controls:not(.lp-bento-border):not(.lp-bento-glow) {
+  z-index: 30;
+}
+
+.lp-workbench-editor.lp-ink-bento-card > .lp-workbench-submit:not(.lp-bento-border):not(.lp-bento-glow) {
+  z-index: 1;
+}
+
+.lp-star-cta {
+  box-shadow:
+    0 12px 32px -8px rgba(242, 92, 25, 0.65),
+    0 0 0 1px rgba(255, 180, 130, 0.35);
+}
+
+@media (max-width: 640px) {
+  .lp-workbench-editor.lp-ink-bento-card {
+    padding: 18px;
   }
 }
 

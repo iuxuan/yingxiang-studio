@@ -231,7 +231,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismissMenu));
 
       <div class="af-inspector-cta-card">
         <strong>正在阅读第 {{ String(position).padStart(2, '0') }} 格</strong>
-        <p>想微调这一格的镜头、服装或台词？直接切回编辑器修改。</p>
         <button type="button" class="wb-button" @click="edit">
           <span>编辑第 {{ String(position).padStart(2, '0') }} 格</span>
           <Icon name="arrow" :size="14" />
