@@ -15,6 +15,5 @@ defineProps<{ draft: ComicDraft }>();
         <strong>{{ preset.name }}</strong><small>{{ preset.note }}</small>
       </button>
     </div>
-    <p class="quiet-note">这是推荐版式，适用于任意画风。国漫也可选条漫；切换版式保留原图和对白。</p>
   </fieldset>
 </template>

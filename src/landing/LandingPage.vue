@@ -12,6 +12,7 @@ import AccountMenu from '../auth/AccountMenu.vue';
 import { useAuth } from '../auth/context.ts';
 import type { Step, StylePreset } from '../comic/draft.ts';
 import type { ReadingPreset } from '../comic/reading.ts';
+import { useMagicBentoGrid, useMagnetHandlers, useTiltHandlers } from '../ui/motion.ts';
 import type { StudioLaunchSeed } from './handoff.ts';
 import {
   faqItems,
@@ -33,6 +34,48 @@ const accountMenu = ref<InstanceType<typeof AccountMenu> | null>(null);
 const lightboxDialog = ref<HTMLDialogElement | null>(null);
 const rootEl = ref<HTMLElement | null>(null);
 const workbenchSelectArea = ref<HTMLElement | null>(null);
+const workbenchGridRef = ref<HTMLElement | null>(null);
+
+const heroMainChars = Array.from('让每个人成为');
+const heroAccentChars = Array.from('自己漫画的主角');
+
+const heroSpot = ref({ x: '50%', y: '24%', active: 0 });
+const closingSpot = ref({ x: '50%', y: '50%', active: 0 });
+
+const wbBento = useMagicBentoGrid(workbenchGridRef, { proximity: 180, smoothing: 0.22 });
+const { onTiltMove: onSpreadTiltMove, onTiltLeave: onSpreadTiltLeave } = useTiltHandlers({ maxTilt: 6.5, parallax: 8 });
+const { onTiltMove: onCardTiltMove, onTiltLeave: onCardTiltLeave } = useTiltHandlers({ maxTilt: 5, parallax: 5 });
+const { onMagnetMove, onMagnetLeave } = useMagnetHandlers(6);
+
+function onHeroPointerMove(event: PointerEvent) {
+  if (reducedMotion.value || event.pointerType === 'touch') return;
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  heroSpot.value = {
+    x: `${Math.round(event.clientX - rect.left)}px`,
+    y: `${Math.round(event.clientY - rect.top)}px`,
+    active: 1,
+  };
+}
+function onHeroPointerLeave() {
+  heroSpot.value = { ...heroSpot.value, active: 0 };
+}
+
+function onClosingPointerMove(event: PointerEvent) {
+  if (reducedMotion.value || event.pointerType === 'touch') return;
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  closingSpot.value = {
+    x: `${Math.round(event.clientX - rect.left)}px`,
+    y: `${Math.round(event.clientY - rect.top)}px`,
+    active: 1,
+  };
+}
+function onClosingPointerLeave() {
+  closingSpot.value = { ...closingSpot.value, active: 0 };
+}
 
 const scrolled = ref(false);
 const mobileMenuOpen = ref(false);
@@ -539,16 +582,40 @@ onBeforeUnmount(() => {
     </div>
 
     <main>
-      <!-- 1. Monumental Sculpted Serif Headline + Auto-Playing 3D Parallax Manga Stage -->
-      <section id="top" class="lp-hero">
+      <!-- 1. Monumental Sculpted Serif Headline + React Bits Kinetic Aura + 3D Glare Manga Stage -->
+      <section
+        id="top"
+        class="lp-hero"
+        :style="{ '--hero-mx': heroSpot.x, '--hero-my': heroSpot.y, '--hero-active': heroSpot.active }"
+        @pointermove="onHeroPointerMove"
+        @pointerleave="onHeroPointerLeave"
+      >
+        <div class="lp-hero-grid-aura" aria-hidden="true" />
         <div class="lp-hero-header">
-          <h1 class="lp-hero-title">
-            <span class="lp-title-phrase">让每个人成为</span><span class="lp-title-phrase lp-title-accent">自己漫画的主角</span>
+          <h1 class="lp-hero-title" aria-label="让每个人成为自己漫画的主角">
+            <span class="lp-title-phrase" aria-hidden="true">
+              <span
+                v-for="(ch, idx) in heroMainChars"
+                :key="`m-${idx}`"
+                class="lp-blur-char"
+                :style="{ '--ci': idx }"
+              >{{ ch }}</span>
+            </span><span class="lp-title-phrase lp-title-accent lp-shiny-accent" aria-hidden="true">
+              <span
+                v-for="(ch, idx) in heroAccentChars"
+                :key="`a-${idx}`"
+                class="lp-blur-char"
+                :style="{ '--ci': idx + heroMainChars.length }"
+              >{{ ch }}</span>
+            </span>
           </h1>
-          <p class="lp-hero-subtitle">
-            写下故事梗概，锁定角色四视图与独立对白层，一键导出高清彩页与条漫。
-          </p>
-          <button type="button" class="lp-btn lp-btn-primary lp-hero-cta" @click="goStudio()">
+          <button
+            type="button"
+            class="lp-btn lp-btn-primary lp-hero-cta lp-magnet"
+            @pointermove="onMagnetMove"
+            @pointerleave="onMagnetLeave"
+            @click="goStudio()"
+          >
             <span>开始创作你的第一话</span>
             <ArrowRight :size="17" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>
@@ -590,7 +657,6 @@ onBeforeUnmount(() => {
                 <span class="lp-seg-short" aria-hidden="true">{{ item.shortName }}</span>
               </button>
             </div>
-            <p class="lp-stage-summary">{{ activeStyle.tagline }}</p>
           </div>
 
           <div class="lp-crossfade-slot">
@@ -601,30 +667,37 @@ onBeforeUnmount(() => {
                 :style="{ '--tilt-x': `${heroTilt.x}deg`, '--tilt-y': `${heroTilt.y}deg` }"
               >
               <figure class="lp-stage-spread lp-stage-primary">
-                <div class="lp-stage-frame lp-tilt-card">
+                <div
+                  class="lp-stage-frame lp-rb-tilt"
+                  @pointermove="onSpreadTiltMove"
+                  @pointerleave="onSpreadTiltLeave"
+                >
                   <img
                     :src="activeStyle.cardImage"
                     :alt="`${activeStyle.name} 实测首页成片`"
                     class="lp-stage-img"
                   >
+                  <span class="lp-glare-layer" aria-hidden="true" />
                 </div>
-                <figcaption>{{ activeStyle.pages[0]?.caption }}</figcaption>
               </figure>
 
               <figure class="lp-stage-spread lp-stage-secondary">
-                <div class="lp-stage-frame lp-tilt-card">
+                <div
+                  class="lp-stage-frame lp-rb-tilt"
+                  @pointermove="onSpreadTiltMove"
+                  @pointerleave="onSpreadTiltLeave"
+                >
                   <img
                     :src="activeCompanion.src"
                     :alt="`${activeStyle.name} 实测延展页`"
                     class="lp-stage-img"
                   >
+                  <span class="lp-glare-layer" aria-hidden="true" />
                 </div>
-                <figcaption>{{ activeCompanion.caption }}</figcaption>
               </figure>
 
               <aside class="lp-stage-notes">
                 <h3>{{ activeStyle.name }}</h3>
-                <p>{{ activeStyle.description }}</p>
                 <ul class="lp-plain-list">
                   <li v-for="spec in activeStyle.specs" :key="spec">{{ spec }}</li>
                 </ul>
@@ -643,22 +716,29 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <!-- 2. Full-Bleed Sumi Ink Band: Cursor Spotlight + Custom Dark Popovers + Streaming -->
+      <!-- 2. Full-Bleed Sumi Ink Band: Magic Bento Border Glow + Custom Dark Popovers -->
       <section
         id="workbench"
         class="lp-ink-band"
         :style="{ '--wb-mx': wbSpot.x, '--wb-my': wbSpot.y }"
         @pointermove="onWorkbenchMove"
       >
+        <div class="lp-ink-dotgrid" aria-hidden="true" />
         <div class="lp-ink-spotlight" aria-hidden="true" />
         <div class="lp-container lp-reveal">
           <div class="lp-section-intro">
             <h2>把一句话拆成八格分镜</h2>
-            <p>写下你的想法或选一个场景试写，直接带着画风进入工作台。</p>
           </div>
 
-          <div class="lp-workbench-grid">
-            <div class="lp-workbench-editor">
+          <div
+            ref="workbenchGridRef"
+            class="lp-workbench-grid"
+            @pointermove="wbBento.onPointerMove"
+            @pointerleave="wbBento.onPointerLeave"
+          >
+            <div class="lp-workbench-editor lp-ink-bento-card" data-bento-card>
+              <span class="lp-bento-border" aria-hidden="true" />
+              <span class="lp-bento-glow" aria-hidden="true" />
               <div
                 class="lp-segmented lp-segmented-dark"
                 role="tablist"
@@ -681,7 +761,7 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="lp-field-row">
-                <label class="lp-field-label" for="lp-story-input">故事梗概（按 ⌘Enter 直接进入）</label>
+                <label class="lp-field-label" for="lp-story-input">故事梗概</label>
                 <button
                   type="button"
                   class="lp-lead-chip"
@@ -703,7 +783,7 @@ onBeforeUnmount(() => {
                 @keydown.ctrl.enter.prevent="launchFromSandbox"
               />
 
-              <!-- Custom Animated Dark Frosted Popover Selectors (Zero Native White OS Select!) -->
+              <!-- Custom Animated Dark Frosted Popover Selectors (Clean Single-Line Options) -->
               <div ref="workbenchSelectArea" class="lp-workbench-controls">
                 <div class="lp-custom-select">
                   <span class="lp-select-caption">选择画风</span>
@@ -736,10 +816,7 @@ onBeforeUnmount(() => {
                         :aria-selected="sandboxStyle === style.id"
                         @click="chooseSandboxStyle(style.id)"
                       >
-                        <div class="lp-select-opt-copy">
-                          <strong>{{ style.name }}</strong>
-                          <small>{{ style.tagline }}</small>
-                        </div>
+                        <strong>{{ style.name }}</strong>
                         <Check
                           v-if="sandboxStyle === style.id"
                           :size="16"
@@ -783,10 +860,7 @@ onBeforeUnmount(() => {
                         :aria-selected="sandboxReading === opt.id"
                         @click="chooseSandboxReading(opt.id)"
                       >
-                        <div class="lp-select-opt-copy">
-                          <strong>{{ opt.name }}</strong>
-                          <small>{{ opt.note }}</small>
-                        </div>
+                        <strong>{{ opt.name }}</strong>
                         <Check
                           v-if="sandboxReading === opt.id"
                           :size="16"
@@ -800,7 +874,13 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <button type="button" class="lp-btn lp-btn-primary lp-workbench-submit" @click="launchFromSandbox">
+              <button
+                type="button"
+                class="lp-btn lp-btn-primary lp-workbench-submit lp-magnet"
+                @pointermove="onMagnetMove"
+                @pointerleave="onMagnetLeave"
+                @click="launchFromSandbox"
+              >
                 <span>带入工作台生成分镜</span>
                 <ArrowRight :size="17" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
               </button>
@@ -808,45 +888,69 @@ onBeforeUnmount(() => {
 
             <Transition :name="presetSlideDir" mode="out-in">
               <figure :key="sandboxStyleMeta.id" class="lp-workbench-preview">
-                <div class="lp-workbench-sheet">
+                <div
+                  class="lp-workbench-sheet lp-ink-bento-card lp-rb-tilt"
+                  data-bento-card
+                  @pointermove="onSpreadTiltMove"
+                  @pointerleave="onSpreadTiltLeave"
+                >
+                  <span class="lp-bento-border" aria-hidden="true" />
                   <img
                     :src="sandboxStyleMeta.cardImage"
                     :alt="`${sandboxStyleMeta.name} 实时参考效果`"
                   >
+                  <span class="lp-glare-layer" aria-hidden="true" />
                 </div>
-                <figcaption>{{ sandboxStyleMeta.name }} · {{ sandboxStyleMeta.tagline }}</figcaption>
               </figure>
             </Transition>
           </div>
         </div>
       </section>
 
-      <!-- 3. Character Consistency: Live Interactive Curtain Wipe Slider + 4-View Stage -->
+      <!-- 3. Character Consistency: Live Interactive Curtain Wipe Slider + Interactive Feature Rows -->
       <section id="consistency" class="lp-stone-band">
         <div class="lp-container lp-reveal">
           <div class="lp-editorial-split">
             <div class="lp-editorial-copy">
               <h2>换角度、换服装，依然是同一位主角</h2>
-              <p>
-                定好角色正面、侧面与背面参考后，每一格自动按镜头朝向匹配对应角度，中途换衣服也不会变脸。
-              </p>
 
-              <ul class="lp-ruled-list">
-                <li>
-                  <h3>四向角度自动匹配</h3>
-                  <p>正脸、侧脸与背影分别调用对应参考图，告别多格串脸。</p>
-                </li>
-                <li>
-                  <h3>单格独立换装</h3>
-                  <p>换上新衣服时依然保留角色原本的发色、五官与标志配饰。</p>
-                </li>
-                <li>
-                  <h3>随时回退上一张</h3>
-                  <p>新图与当前画面并排对比，采用后也能一键恢复上一版。</p>
-                </li>
-              </ul>
+              <div class="lp-ruled-list" role="group" aria-label="核心一致性能力">
+                <button
+                  type="button"
+                  class="lp-ruled-btn"
+                  :class="{ active: consistencyIdx === 0 }"
+                  @click="selectConsistency(0)"
+                >
+                  <span class="lp-ruled-num">01</span>
+                  <strong>单格独立换装</strong>
+                </button>
+                <button
+                  type="button"
+                  class="lp-ruled-btn"
+                  :class="{ active: consistencyIdx === 1 || consistencyIdx === 2 }"
+                  @click="selectConsistency(consistencyIdx === 1 ? 2 : 1)"
+                >
+                  <span class="lp-ruled-num">02</span>
+                  <strong>四向角度自动匹配</strong>
+                </button>
+                <button
+                  type="button"
+                  class="lp-ruled-btn"
+                  :class="{ active: consistencyIdx === 3 }"
+                  @click="selectConsistency(3)"
+                >
+                  <span class="lp-ruled-num">03</span>
+                  <strong>随时回退上一张</strong>
+                </button>
+              </div>
 
-              <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('characters')">
+              <button
+                type="button"
+                class="lp-btn lp-btn-primary lp-magnet"
+                @pointermove="onMagnetMove"
+                @pointerleave="onMagnetLeave"
+                @click="goStudio('characters')"
+              >
                 <span>去配置角色参考</span>
                 <ArrowRight :size="16" :stroke-width="2.1" class="lp-btn-arrow" aria-hidden="true" />
               </button>
@@ -906,7 +1010,6 @@ onBeforeUnmount(() => {
                       </span>
                     </div>
                   </div>
-                  <figcaption>{{ activeConsistency.caption }}</figcaption>
                 </figure>
 
                 <figure v-else :key="activeConsistency.id" class="lp-media-figure lp-ratio-4x3">
@@ -914,7 +1017,6 @@ onBeforeUnmount(() => {
                     :src="activeConsistency.src"
                     :alt="activeConsistency.label"
                   >
-                  <figcaption>{{ activeConsistency.caption }}</figcaption>
                 </figure>
               </Transition>
             </div>
@@ -967,16 +1069,18 @@ onBeforeUnmount(() => {
                     <img :src="opt.src" :alt="opt.label">
                   </button>
                 </div>
-                <figcaption>{{ activeProp.caption }}</figcaption>
               </figure>
             </div>
 
             <div class="lp-editorial-copy">
               <h2>关键道具跨格连贯，遮挡自然不穿帮</h2>
-              <p>
-                把复古相机、常驻街景等元素绑定到分镜，正面自动保持同一外观，背影镜头一键关闭道具避免穿帮。
-              </p>
-              <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('storyboard')">
+              <button
+                type="button"
+                class="lp-btn lp-btn-primary lp-magnet"
+                @pointermove="onMagnetMove"
+                @pointerleave="onMagnetLeave"
+                @click="goStudio('storyboard')"
+              >
                 <span>打开分镜脚本台</span>
                 <ArrowRight :size="16" :stroke-width="2.1" class="lp-btn-arrow" aria-hidden="true" />
               </button>
@@ -992,13 +1096,14 @@ onBeforeUnmount(() => {
             @mouseleave="studioPaused = false"
           >
             <div class="lp-studio-header">
-              <div>
-                <h2>改台词不重画底图，一键导出高清成片</h2>
-                <p>
-                  对白、旁白与音效独立排版，随时改字或切换条漫与翻页，直接输出长条大图、分页图片与多页 PDF。
-                </p>
-              </div>
-              <button type="button" class="lp-btn lp-btn-primary" @click="goStudio('reader')">
+              <h2>改台词不重画底图，一键导出高清成片</h2>
+              <button
+                type="button"
+                class="lp-btn lp-btn-primary lp-magnet"
+                @pointermove="onMagnetMove"
+                @pointerleave="onMagnetLeave"
+                @click="goStudio('reader')"
+              >
                 <span>体验沉浸阅读与导出</span>
                 <ArrowRight :size="16" :stroke-width="2.1" class="lp-btn-arrow" aria-hidden="true" />
               </button>
@@ -1040,7 +1145,6 @@ onBeforeUnmount(() => {
                       :alt="activeStudioTab.label"
                     >
                   </div>
-                  <figcaption>{{ activeStudioTab.subtitle }}</figcaption>
                 </figure>
               </Transition>
             </div>
@@ -1053,7 +1157,6 @@ onBeforeUnmount(() => {
         <div class="lp-container lp-reveal">
           <div class="lp-section-intro">
             <h2>真实生成的八格成片</h2>
-            <p>悬停任意画页可驻足细看，点击即可放大全图并一键复用同款画风。</p>
           </div>
         </div>
 
@@ -1065,12 +1168,15 @@ onBeforeUnmount(() => {
                 v-for="card in galleryRowA"
                 :key="`${loop}-${card.id}`"
                 type="button"
-                class="lp-marquee-card lp-aspect-page"
+                class="lp-marquee-card lp-aspect-page lp-rb-tilt"
                 :tabindex="loop === 2 ? -1 : 0"
+                @pointermove="onCardTiltMove"
+                @pointerleave="onCardTiltLeave"
                 @click="openLightbox(card)"
               >
                 <div class="lp-marquee-thumb">
                   <img :src="card.src" :alt="card.title" decoding="async">
+                  <span class="lp-glare-layer" aria-hidden="true" />
                 </div>
                 <div class="lp-gallery-meta">
                   <strong>{{ card.title }}</strong>
@@ -1087,13 +1193,16 @@ onBeforeUnmount(() => {
                 v-for="card in galleryRowB"
                 :key="`${loop}-${card.id}`"
                 type="button"
-                class="lp-marquee-card"
+                class="lp-marquee-card lp-rb-tilt"
                 :class="card.aspect === 'wide' ? 'lp-aspect-wide' : 'lp-aspect-page'"
                 :tabindex="loop === 2 ? -1 : 0"
+                @pointermove="onCardTiltMove"
+                @pointerleave="onCardTiltLeave"
                 @click="openLightbox(card)"
               >
                 <div class="lp-marquee-thumb">
                   <img :src="card.src" :alt="card.title" decoding="async">
+                  <span class="lp-glare-layer" aria-hidden="true" />
                 </div>
                 <div class="lp-gallery-meta">
                   <strong>{{ card.title }}</strong>
@@ -1111,7 +1220,6 @@ onBeforeUnmount(() => {
           <div class="lp-faq-layout">
             <div class="lp-faq-aside">
               <h2>常见问题</h2>
-              <p>关于角色稳定度、改字重排、高清导出与多端同步。</p>
             </div>
 
             <div class="lp-faq-list">
@@ -1141,13 +1249,24 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <!-- 7. Monumental Closing Sumi Ink Band with Breathing Vermilion Aura -->
-      <section class="lp-closing-band">
+      <!-- 7. Monumental Closing Sumi Ink Band with Cursor Dot-Grid Spotlight + Magnetic CTA -->
+      <section
+        class="lp-closing-band"
+        :style="{ '--close-mx': closingSpot.x, '--close-my': closingSpot.y, '--close-active': closingSpot.active }"
+        @pointermove="onClosingPointerMove"
+        @pointerleave="onClosingPointerLeave"
+      >
+        <div class="lp-ink-dotgrid lp-closing-dotgrid" aria-hidden="true" />
         <div class="lp-closing-aura" aria-hidden="true" />
         <div class="lp-container lp-closing-inner lp-reveal">
           <h2>现在开始画你的第一话</h2>
-          <p>无需绘画基础，打开浏览器即可编排角色四视图、八格分镜与高清成片。</p>
-          <button type="button" class="lp-btn lp-btn-primary lp-hero-cta" @click="goStudio()">
+          <button
+            type="button"
+            class="lp-btn lp-btn-primary lp-hero-cta lp-magnet lp-star-cta"
+            @pointermove="onMagnetMove"
+            @pointerleave="onMagnetLeave"
+            @click="goStudio()"
+          >
             <span>立即进入创作工作台</span>
             <ArrowRight :size="17" :stroke-width="2.2" class="lp-btn-arrow" aria-hidden="true" />
           </button>

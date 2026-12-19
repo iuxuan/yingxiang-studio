@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { styleOptions, panelArtIndex, type ComicDraft, type Step, type StylePreset } from '../draft.ts';
 import { currentReadingPreset, readingPresets, type ReadingPreset } from '../reading.ts';
+import { useDockWave, useMagicBentoGrid, useMagnetHandlers, useTiltHandlers } from '../../ui/motion.ts';
 import AssetTile from './AssetTile.vue';
 import Icon from './WorkbenchIcon.vue';
 
@@ -46,75 +47,56 @@ const activeReadingName = computed(
   () => readingPresets.find(r => r.id === currentReadingPreset(props.draft))?.name ?? '国漫彩页',
 );
 
-const createCards = [
-  {
-    id: 'new',
-    title: '新建漫画作品',
-    desc: '开启一篇全新的八格短篇，随时云端或本地保存草稿。',
-    icon: 'plus',
-    tone: 'orange',
-    action: () => emit('create'),
-  },
+const heroTitle = '用 AI 创作你的短篇漫画';
+const heroChars = Array.from(heroTitle);
+
+const bentoRef = ref<HTMLElement | null>(null);
+const currentCardRef = ref<HTMLElement | null>(null);
+const dockRef = ref<HTMLElement | null>(null);
+
+const bentoMotion = useMagicBentoGrid(bentoRef, { proximity: 155, smoothing: 0.22 });
+const currentSpotlight = useMagicBentoGrid(currentCardRef, { proximity: 180, smoothing: 0.24 });
+const { onTiltMove, onTiltLeave } = useTiltHandlers({ maxTilt: 7, parallax: 8 });
+const { onMagnetMove, onMagnetLeave } = useMagnetHandlers(6);
+const { onDockMove, onDockLeave } = useDockWave(dockRef, 155);
+
+const outlineBars = [
+  { h: 42, beat: '起' },
+  { h: 56, beat: '' },
+  { h: 68, beat: '承' },
+  { h: 58, beat: '' },
+  { h: 86, beat: '转' },
+  { h: 96, beat: '' },
+  { h: 74, beat: '合' },
+  { h: 62, beat: '' },
+];
+
+const workflowSteps = [
   {
     id: 'story',
+    num: '01',
     title: '构思与大纲',
-    desc: '写下故事梗概，AI 自动规划起承转合八格结构与节奏。',
-    icon: 'note',
-    tone: 'amber',
     action: () => emit('navigate', 'story'),
   },
   {
+    id: 'characters',
+    num: '02',
+    title: '角色设定与四视图',
+    action: () => emit('navigate', 'characters'),
+  },
+  {
     id: 'storyboard',
+    num: '03',
     title: '分镜脚本与出图',
-    desc: '编排景别、动作与独立对白，逐格排队生成并对比采用。',
-    icon: 'panels',
-    tone: 'rose',
     action: () => emit('navigate', 'storyboard'),
   },
   {
     id: 'reader',
+    num: '04',
     title: '沉浸阅读预览',
-    desc: '在国漫翻页、韩漫长条与日漫右翻三种版式间实时预览。',
-    icon: 'book',
-    tone: 'indigo',
     action: () => emit('navigate', 'reader'),
   },
-  {
-    id: 'export',
-    title: '高清成片导出',
-    desc: '一键导出高清长条 PNG、分页 PNG、多页 PDF 与完整备份包。',
-    icon: 'download',
-    tone: 'teal',
-    action: () => emit('openExport'),
-  },
-];
-
-const libraryCards = [
-  {
-    id: 'characters',
-    title: '角色设定与四视图',
-    desc: '锁定脸部与正/左/背/右四视图版本，换装与多角度不崩脸。',
-    icon: 'people',
-    tone: 'violet',
-    action: () => emit('navigate', 'characters'),
-  },
-  {
-    id: 'anchors',
-    title: '场景与道具锚定',
-    desc: '复用核心场景与道具参考，逐格勾选可见或遮挡防穿帮。',
-    icon: 'scene',
-    tone: 'sky',
-    action: () => emit('navigate', 'storyboard'),
-  },
-  {
-    id: 'presets',
-    title: '画风与阅读预设',
-    desc: '自由切换国漫、韩漫、日漫黑白网点与 3D 半写实表现力。',
-    icon: 'palette',
-    tone: 'pink',
-    action: () => emit('openSettings'),
-  },
-];
+] as const;
 
 const styleTemplates: {
   id: StylePreset;
@@ -153,60 +135,94 @@ const styleTemplates: {
   },
 ];
 
-const supportCards = [
+const quickTools = computed(() => [
   {
-    id: 'guide',
-    title: '四步创作指南',
-    desc: '了解构思、角色锁定、分镜出图与导出的完整工作流。',
-    icon: 'help',
-    tone: 'orange',
-    action: () => emit('openHelp'),
+    id: 'new',
+    title: '新建作品',
+    icon: 'plus',
+    action: () => emit('create'),
+  },
+  {
+    id: 'anchors',
+    title: '场景与道具',
+    icon: 'scene',
+    action: () => emit('navigate', 'storyboard'),
+  },
+  {
+    id: 'presets',
+    title: '画风与版式',
+    icon: 'palette',
+    action: () => emit('openSettings'),
+  },
+  {
+    id: 'export',
+    title: '导出 PNG / PDF',
+    icon: 'download',
+    action: () => emit('openExport'),
   },
   {
     id: 'backup',
     title: '下载 JSON 备份',
-    desc: '将当前作品设定、分镜与对白导出到本地随时恢复。',
     icon: 'upload',
-    tone: 'slate',
     action: () => emit('exportJson'),
   },
   {
+    id: 'guide',
+    title: '创作指南',
+    icon: 'help',
+    action: () => emit('openHelp'),
+  },
+  {
     id: 'account',
-    title: props.signedIn ? `${props.username || '已登录账号'}` : '登录或注册账号',
-    desc: props.signedIn ? '管理云端作品、完整 ZIP 备份包与多设备同步。' : '登录后开启云端保存、多作品管理与真实 AI 生图。',
+    title: props.signedIn ? (props.username || '已登录账号') : '登录账号',
     icon: 'user',
-    tone: 'emerald',
     action: () => (props.signedIn ? emit('openProjects') : emit('openAuth')),
   },
-];
+]);
 </script>
 
 <template>
   <div class="hub-page">
     <div class="hub-container">
-      <!-- Left-aligned Hero Intro (Anifusion /dashboard/ cadence) -->
+      <!-- Kinetic BlurText Hero + Magnetic CTA -->
       <section class="hub-hero" aria-labelledby="hub-title">
-        <h1 id="hub-title">用 AI 创作你的短篇漫画</h1>
-        <p class="hub-subtitle">
-          定好主角四视图、写下剧情分镜、独立排版对白并导出高清成片，全部在浏览器中完成。
-        </p>
-        <div class="hub-hero-actions">
-          <button type="button" class="wb-button primary hub-primary-btn" @click="emit('navigate', 'characters')">
-            <span>进入创作工作台</span>
-            <Icon name="arrow" :size="16" />
-          </button>
-          <button type="button" class="wb-button hub-secondary-btn" @click="emit('create')">
-            <Icon name="plus" :size="15" />
-            <span>新建作品</span>
-          </button>
-          <span class="hub-hero-note">
-            {{ signedIn ? `已登录 ${username} · 云端同步已就绪` : '访客模式免费体验 · 无需配置即可开始' }}
-          </span>
+        <div class="hub-hero-head">
+          <h1 id="hub-title" class="rb-blur-title" :aria-label="heroTitle">
+            <span
+              v-for="(ch, idx) in heroChars"
+              :key="idx"
+              class="rb-blur-char"
+              :style="{ '--char-i': idx }"
+              aria-hidden="true"
+            >{{ ch === ' ' ? '\u00A0' : ch }}</span>
+          </h1>
+          <div class="hub-hero-actions">
+            <button
+              type="button"
+              class="wb-button primary hub-primary-btn rb-magnet rb-glare-btn"
+              @pointermove="onMagnetMove"
+              @pointerleave="onMagnetLeave"
+              @click="emit('navigate', 'characters')"
+            >
+              <span>进入创作工作台</span>
+              <Icon name="arrow" :size="16" />
+            </button>
+            <button type="button" class="wb-button hub-secondary-btn" @click="emit('create')">
+              <Icon name="plus" :size="15" />
+              <span>新建作品</span>
+            </button>
+          </div>
         </div>
       </section>
 
-      <!-- Current Active Work Card -->
-      <section class="hub-section" aria-labelledby="hub-current-heading">
+      <!-- Current Active Work Card (Spotlight Edge Glow) -->
+      <section
+        ref="currentCardRef"
+        class="hub-section"
+        aria-labelledby="hub-current-heading"
+        @pointermove="currentSpotlight.onPointerMove"
+        @pointerleave="currentSpotlight.onPointerLeave"
+      >
         <div class="hub-section-head">
           <h2 id="hub-current-heading">继续当前作品</h2>
           <button type="button" class="hub-text-link" @click="emit('openProjects')">
@@ -215,7 +231,7 @@ const supportCards = [
           </button>
         </div>
 
-        <div class="hub-current-card">
+        <div class="hub-current-card rb-spotlight-surface" data-bento-card>
           <button
             type="button"
             class="hub-current-thumb"
@@ -233,18 +249,24 @@ const supportCards = [
             <div class="hub-current-title-row">
               <strong>《{{ draft.title || '未命名漫画' }}》</strong>
               <span class="hub-status-text" :class="{ unsaved: dirty }">
-                {{ dirty ? '未保存修改' : saveLabel }}
+                {{ dirty ? '未保存' : saveLabel }}
               </span>
             </div>
             <p class="hub-current-brief">
-              {{ draft.storyBrief || '写下你的故事梗概，让角色走进每一格画面。' }}
+              {{ draft.storyBrief || '写下你的故事梗概，开始八格创作。' }}
             </p>
             <p class="hub-current-meta">
-              {{ activeStyleName }} · {{ activeReadingName }} · {{ draft.characters.length }} 位角色 · {{ filledPanels }} / {{ draft.panels.length }} 格已填写
+              {{ activeStyleName }} · {{ activeReadingName }} · {{ draft.characters.length }} 位角色 · {{ filledPanels }} / {{ draft.panels.length }} 格
             </p>
           </div>
           <div class="hub-current-actions">
-            <button type="button" class="wb-button primary" @click="emit('navigate', 'storyboard')">
+            <button
+              type="button"
+              class="wb-button primary rb-magnet rb-glare-btn"
+              @pointermove="onMagnetMove"
+              @pointerleave="onMagnetLeave"
+              @click="emit('navigate', 'storyboard')"
+            >
               <span>继续编排</span>
               <Icon name="arrow" :size="15" />
             </button>
@@ -271,73 +293,110 @@ const supportCards = [
         </div>
       </section>
 
-      <!-- Group 1: Create -->
-      <section class="hub-section" aria-labelledby="hub-create-heading">
+      <!-- Magic Bento 4-Step Kinetic Workflow Cards -->
+      <section class="hub-section" aria-labelledby="hub-workflow-heading">
         <div class="hub-section-head">
-          <h2 id="hub-create-heading">创作</h2>
+          <h2 id="hub-workflow-heading">创作流程</h2>
         </div>
-        <div class="hub-bento-grid">
+        <div
+          ref="bentoRef"
+          class="rb-bento-grid"
+          @pointermove="bentoMotion.onPointerMove"
+          @pointerleave="bentoMotion.onPointerLeave"
+        >
           <button
-            v-for="card in createCards"
-            :key="card.id"
+            v-for="item in workflowSteps"
+            :key="item.id"
             type="button"
-            class="hub-bento-card"
-            @click="card.action()"
+            class="rb-bento-card"
+            :class="`stage-${item.id}`"
+            data-bento-card
+            @click="bentoMotion.onCardClick($event); item.action()"
           >
-            <span class="hub-card-badge" :class="`tone-${card.tone}`">
-              <Icon :name="card.icon" :size="18" />
+            <span class="rb-bento-border" aria-hidden="true" />
+            <span class="rb-bento-spotlight" aria-hidden="true" />
+            <span class="rb-bento-ripple" aria-hidden="true" />
+
+            <!-- Living Micro-Visual Stage -->
+            <span class="rb-bento-stage" aria-hidden="true">
+              <!-- 01: Live 8-beat story arc waveform -->
+              <template v-if="item.id === 'story'">
+                <span class="rb-stage-bars">
+                  <span
+                    v-for="(bar, bi) in outlineBars"
+                    :key="bi"
+                    class="rb-bar-col"
+                    :style="{ '--bar-h': `${bar.h}%`, '--bar-i': bi }"
+                  >
+                    <i class="rb-bar-fill" />
+                    <em v-if="bar.beat">{{ bar.beat }}</em>
+                  </span>
+                </span>
+              </template>
+
+              <!-- 02: Real 4-view character turnaround light table -->
+              <template v-else-if="item.id === 'characters'">
+                <span class="rb-stage-turnaround">
+                  <img src="/assets/comic/zhixia-3d-turnaround.jpg" alt="" loading="eager" decoding="async">
+                </span>
+              </template>
+
+              <!-- 03: Layered 3D storyboard frames fanning apart on hover -->
+              <template v-else-if="item.id === 'storyboard'">
+                <span class="rb-stage-stack">
+                  <span class="rb-stack-card back">
+                    <img src="/assets/showcase/cn-page-1.jpg" alt="" loading="eager" decoding="async">
+                  </span>
+                  <span class="rb-stack-card front">
+                    <img src="/assets/showcase/3d-page-1.jpg" alt="" loading="eager" decoding="async">
+                  </span>
+                  <span class="rb-stack-bubble">第 01 格</span>
+                </span>
+              </template>
+
+              <!-- 04: Open manga book spread gliding on hover -->
+              <template v-else>
+                <span class="rb-stage-spread">
+                  <span class="rb-spread-page left">
+                    <img src="/assets/showcase/jp-page-1.jpg" alt="" loading="eager" decoding="async">
+                  </span>
+                  <span class="rb-spread-page right">
+                    <img src="/assets/showcase/kr-strip-1.jpg" alt="" loading="eager" decoding="async">
+                  </span>
+                </span>
+              </template>
             </span>
-            <span class="hub-card-copy">
-              <strong>{{ card.title }}</strong>
-              <span>{{ card.desc }}</span>
+
+            <span class="rb-bento-foot">
+              <span class="rb-bento-meta">
+                <span class="rb-bento-num">{{ item.num }}</span>
+                <strong>{{ item.title }}</strong>
+              </span>
+              <Icon name="arrowUpRight" :size="16" class="rb-bento-arrow" />
             </span>
           </button>
         </div>
       </section>
 
-      <!-- Group 2: Library -->
-      <section class="hub-section" aria-labelledby="hub-library-heading">
-        <div class="hub-section-head">
-          <h2 id="hub-library-heading">资产库</h2>
-        </div>
-        <div class="hub-bento-grid">
-          <button
-            v-for="card in libraryCards"
-            :key="card.id"
-            type="button"
-            class="hub-bento-card"
-            @click="card.action()"
-          >
-            <span class="hub-card-badge" :class="`tone-${card.tone}`">
-              <Icon :name="card.icon" :size="18" />
-            </span>
-            <span class="hub-card-copy">
-              <strong>{{ card.title }}</strong>
-              <span>{{ card.desc }}</span>
-            </span>
-          </button>
-        </div>
-      </section>
-
-      <!-- Group 3: Style Showcase Quick-Start -->
+      <!-- Visual 4-Style Showcase (TiltedCard + Specular Glare) -->
       <section class="hub-section" aria-labelledby="hub-styles-heading">
         <div class="hub-section-head">
-          <div>
-            <h2 id="hub-styles-heading">四种画风预设</h2>
-            <p>点选任意画风，直接套用到当前作品开始构思。</p>
-          </div>
+          <h2 id="hub-styles-heading">四种画风预设</h2>
         </div>
         <div class="hub-style-grid">
           <button
             v-for="style in styleTemplates"
             :key="style.id"
             type="button"
-            class="hub-style-card"
+            class="hub-style-card rb-tilt-card"
             :class="{ active: draft.stylePreset === style.id }"
+            @pointermove="onTiltMove"
+            @pointerleave="onTiltLeave"
             @click="emit('applyStyle', { stylePreset: style.id, readingPreset: style.reading })"
           >
             <div class="hub-style-thumb">
               <img :src="style.image" :alt="style.name" loading="lazy" decoding="async">
+              <span class="rb-tilt-glare" aria-hidden="true" />
             </div>
             <div class="hub-style-meta">
               <span class="hub-style-copy">
@@ -350,26 +409,27 @@ const supportCards = [
         </div>
       </section>
 
-      <!-- Group 4: Support & Resources -->
-      <section class="hub-section" aria-labelledby="hub-support-heading">
+      <!-- React Bits Dock-Inspired Floating Studio Tool Dock -->
+      <section class="hub-section" aria-labelledby="hub-tools-heading">
         <div class="hub-section-head">
-          <h2 id="hub-support-heading">支持与工具</h2>
+          <h2 id="hub-tools-heading">快捷工具</h2>
         </div>
-        <div class="hub-bento-grid">
+        <div
+          ref="dockRef"
+          class="rb-dock"
+          @pointermove="onDockMove"
+          @pointerleave="onDockLeave"
+        >
           <button
-            v-for="card in supportCards"
-            :key="card.id"
+            v-for="tool in quickTools"
+            :key="tool.id"
             type="button"
-            class="hub-bento-card"
-            @click="card.action()"
+            class="rb-dock-item"
+            data-dock-item
+            @click="tool.action()"
           >
-            <span class="hub-card-badge" :class="`tone-${card.tone}`">
-              <Icon :name="card.icon" :size="18" />
-            </span>
-            <span class="hub-card-copy">
-              <strong>{{ card.title }}</strong>
-              <span>{{ card.desc }}</span>
-            </span>
+            <Icon :name="tool.icon" :size="15" />
+            <span>{{ tool.title }}</span>
           </button>
         </div>
       </section>

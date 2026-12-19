@@ -95,62 +95,66 @@ defineExpose({ open });
       @close="password = ''; confirmation = ''"
       @click.self="dialog?.close()"
     >
-      <div class="dialog-title">
-        <h2 id="account-dialog-title">{{ mode === 'login' ? '登录映想漫画' : '创建账号' }}</h2>
-        <button class="square-button" aria-label="关闭登录窗口" @click="dialog?.close()">
+      <div class="dialog-head">
+        <div class="account-dialog-brand">
+          <img src="/assets/brand/cat-muse-logo.png" alt="" width="28" height="28">
+          <h2 id="account-dialog-title">{{ mode === 'login' ? '登录映想漫画' : '创建账号' }}</h2>
+        </div>
+        <button type="button" class="dialog-close" aria-label="关闭登录窗口" @click="dialog?.close()">
           <Icon name="close" :size="16" />
         </button>
       </div>
-      <div class="account-mode-tabs">
-        <button type="button" :class="{ active: mode === 'login' }" @click="mode = 'login'; formError = ''; auth.state.error = ''">登录</button>
-        <button type="button" :class="{ active: mode === 'register' }" @click="mode = 'register'; formError = ''; auth.state.error = ''">注册</button>
+      <div class="dialog-body">
+        <div class="account-mode-tabs">
+          <button type="button" :class="{ active: mode === 'login' }" @click="mode = 'login'; formError = ''; auth.state.error = ''">登录</button>
+          <button type="button" :class="{ active: mode === 'register' }" @click="mode = 'register'; formError = ''; auth.state.error = ''">注册</button>
+        </div>
+        <form @submit.prevent="submit">
+          <label>
+            账号
+            <input
+              v-model="username"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              pattern="[A-Za-z0-9_]{3,32}"
+              minlength="3"
+              maxlength="32"
+              required
+              placeholder="3–32 位英文字母、数字或下划线"
+            >
+          </label>
+          <label>
+            密码
+            <input
+              v-model="password"
+              type="password"
+              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+              minlength="12"
+              maxlength="72"
+              required
+              placeholder="至少 12 个字符"
+            >
+          </label>
+          <label v-if="mode === 'register'">
+            确认密码
+            <input
+              v-model="confirmation"
+              type="password"
+              autocomplete="new-password"
+              minlength="12"
+              maxlength="72"
+              required
+              placeholder="再次输入密码"
+            >
+          </label>
+          <p v-if="formError || auth.state.error" class="account-error" role="alert">{{ formError || auth.state.error }}</p>
+          <button class="wb-button primary account-submit" type="submit" :disabled="auth.state.busy">
+            <span>{{ auth.state.busy ? '正在处理…' : mode === 'login' ? '登录' : '注册并登录' }}</span>
+            <Icon name="arrow" :size="16" />
+          </button>
+        </form>
       </div>
-      <form @submit.prevent="submit">
-        <label>
-          账号
-          <input
-            v-model="username"
-            autocomplete="username"
-            autocapitalize="none"
-            spellcheck="false"
-            pattern="[A-Za-z0-9_]{3,32}"
-            minlength="3"
-            maxlength="32"
-            required
-            placeholder="3–32 位英文字母、数字或下划线"
-          >
-        </label>
-        <label>
-          密码
-          <input
-            v-model="password"
-            type="password"
-            :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
-            minlength="12"
-            maxlength="72"
-            required
-            placeholder="至少 12 个字符"
-          >
-        </label>
-        <label v-if="mode === 'register'">
-          确认密码
-          <input
-            v-model="confirmation"
-            type="password"
-            autocomplete="new-password"
-            minlength="12"
-            maxlength="72"
-            required
-            placeholder="再次输入密码"
-          >
-        </label>
-        <p v-if="formError || auth.state.error" class="account-error" role="alert">{{ formError || auth.state.error }}</p>
-        <p class="account-storage-note">登录后可将作品与角色参考保存到云端账号，随时切换设备继续创作。</p>
-        <button class="wb-button primary account-submit" type="submit" :disabled="auth.state.busy">
-          <span>{{ auth.state.busy ? '正在处理…' : mode === 'login' ? '登录' : '注册并登录' }}</span>
-          <Icon name="arrow" :size="16" />
-        </button>
-      </form>
     </dialog>
   </div>
 </template>

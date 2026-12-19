@@ -208,9 +208,8 @@ async function deleteAllReferences() {
 <template>
   <section class="local-reference" aria-label="本地角色参考图">
     <h2>我的角色参考</h2>
-    <p v-if="!auth.state.user">访客可临时预览。登录后可确认角色版本并保存到项目。</p>
+    <p v-if="!auth.state.user">登录后可确认角色版本并保存到项目。</p>
     <p v-else-if="!projectSaved">先保存当前项目，再确认角色参考图。</p>
-    <p v-else>脸部参考用于保持五官，全身四视图用于保持体型和各角度轮廓。分镜服装可单独改，生成后请核对人物。</p>
     <label v-if="character.versions?.length" class="reference-picker">
       生成使用的角色版本
       <select :value="character.activeVersionId ?? ''" :disabled="busy" @change="selectVersion">
@@ -235,7 +234,6 @@ async function deleteAllReferences() {
     </label>
     <details class="single-view-references">
       <summary>单人视角参考{{ currentVersion?.frontImageId ? ' · 已确认四个方向' : '（可选）' }}</summary>
-      <p>每张只放一个人物，去掉标题、标签和其他视角。正面用头像与正面图，侧背镜头只用对应单人图，设定板仍保留展示。四张需一起确认。</p>
       <div class="view-reference-grid">
         <label v-for="view in referenceViews" :key="view.id" class="reference-picker">{{ view.name }}参考
           <input type="file" accept="image/png,image/jpeg" :disabled="busy" @change="choose($event, view.id)">

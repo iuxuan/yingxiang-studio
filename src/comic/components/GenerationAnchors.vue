@@ -109,7 +109,6 @@ async function removeAnchor(anchor: GenerationAnchor) {
 <template>
   <section class="generation-anchors" aria-label="场景与道具锚定">
     <h3>场景与道具</h3>
-    <p>同一场景和道具可以跨格复用。选择后保存作品，再生成当前格。</p>
     <div v-for="anchor in draft.anchors" :key="anchor.id" class="generation-anchor-card">
       <div class="anchor-choice-row">
         <label class="anchor-choice"><input type="checkbox" :checked="!!selected(anchor.id)" @change="toggle(anchor, ($event.target as HTMLInputElement).checked)"><strong>{{ anchor.name }}</strong><small>{{ anchor.kind === 'SCENE' ? '场景' : '道具' }}</small></label>
