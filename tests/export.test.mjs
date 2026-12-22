@@ -48,6 +48,8 @@ test('文本换行保留全部字符、换行与表情，不截断、不加省�
 
 test('单格导出布局默认画外下方不遮挡画面，画内超高自动退让且不写回草稿', () => {
   const draft = createCampusSampleDraft();
+  // 模拟未设置文字位置的旧作品。
+  for (const panel of draft.panels) delete panel.letteringPlacement;
   const panel = draft.panels[0];
   assert.equal('letteringPlacement' in panel, false);
 
@@ -162,6 +164,9 @@ test('长条 PNG 布局保序无重叠，极端长文本安全限制缩放倍率
 
 test('国漫与日漫分页导出与阅读分组一致，日漫右到左格序且不反转对白数组，长页自动增高不裁切', () => {
   const draft = createCampusSampleDraft();
+  delete draft.pageTemplates; // 旧版分页
+  // 模拟未设置文字位置的旧作品。
+  for (const panel of draft.panels) delete panel.letteringPlacement;
   draft.panels[1].dialogues.push({ id: crypto.randomUUID(), speakerId: null, kind: 'SFX', text: '咔嚓' });
   draft.panels[5].dialogues = [
     { id: crypto.randomUUID(), speakerId: null, kind: 'NARRATION', text: '雨后银杏道。'.repeat(80) },

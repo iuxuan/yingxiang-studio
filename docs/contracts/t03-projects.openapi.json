@@ -1076,6 +1076,11 @@
             "minItems": 2,
             "maxItems": 2
           },
+          "pageTemplates": {
+            "type": "array", "minItems": 2, "maxItems": 8,
+            "description": "模板格数之和必须为 8，各模板依次为 1、2、3、3、4、4、5、5 格。",
+            "items": { "enum": ["ONE_FULL", "TWO_STACK", "THREE_OPEN", "THREE_CLOSE", "FOUR_SLANT", "FOUR_TALL", "FIVE_SLANT", "FIVE_ACTION"] }
+          },
           "panels": {
             "type": "array",
             "items": {
@@ -1136,6 +1141,14 @@
                 "continuity": {
                   "type": "string"
                 },
+                "crop": {
+                  "type": "object", "additionalProperties": false, "required": ["x", "y", "zoom"],
+                  "properties": {
+                    "x": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "y": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "zoom": { "type": "number", "minimum": 1, "maximum": 4 }
+                  }
+                },
                 "dialogues": {
                   "type": "array",
                   "items": {
@@ -1166,6 +1179,17 @@
                           "SFX"
                         ]
                       },
+                      "balloon": {
+                        "type": "object", "additionalProperties": false, "required": ["x", "y"],
+                        "dependentRequired": { "tailX": ["tailY"], "tailY": ["tailX"] },
+                        "properties": {
+                          "x": { "type": "number", "minimum": -0.5, "maximum": 1.5 },
+                          "y": { "type": "number", "minimum": -0.5, "maximum": 1.5 },
+                          "tailX": { "type": "number", "minimum": -0.5, "maximum": 1.5 },
+                          "tailY": { "type": "number", "minimum": -0.5, "maximum": 1.5 },
+                          "shape": { "enum": ["ELLIPSE", "BOX", "SHOUT", "INNER"] }
+                        }
+                      },
                       "text": {
                         "type": "string"
                       }
@@ -1185,7 +1209,8 @@
                     "BELOW",
                     "ABOVE",
                     "OVERLAY_TOP",
-                    "OVERLAY_BOTTOM"
+                    "OVERLAY_BOTTOM",
+                    "BALLOON"
                   ],
                   "description": "本格整组文字位置偏好；缺省按画外下方（BELOW）渲染。"
                 },

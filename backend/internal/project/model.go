@@ -28,11 +28,49 @@ type Character struct {
 	Versions        []CharacterVersion `json:"versions,omitempty"`
 	ActiveVersionID string             `json:"activeVersionId,omitempty"`
 }
+type Balloon struct {
+	X     float64  `json:"x"`
+	Y     float64  `json:"y"`
+	TailX *float64 `json:"tailX,omitempty"`
+	TailY *float64 `json:"tailY,omitempty"`
+	Shape *string  `json:"shape,omitempty"`
+}
+type Crop struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+func validBalloon(b *Balloon) bool {
+	if b == nil {
+		return true
+	}
+	valid := func(n float64) bool { return n >= -0.5 && n <= 1.5 }
+	return valid(b.X) && valid(b.Y) && (b.Shape == nil || oneOf(*b.Shape, "ELLIPSE", "BOX", "SHOUT", "INNER")) &&
+		(b.TailX == nil) == (b.TailY == nil) && (b.TailX == nil || valid(*b.TailX) && valid(*b.TailY))
+}
+
+func validPageTemplates(ids []string) bool {
+	if ids == nil {
+		return true
+	}
+	counts := map[string]int{"ONE_FULL": 1, "TWO_STACK": 2, "THREE_OPEN": 3, "THREE_CLOSE": 3, "FOUR_SLANT": 4, "FOUR_TALL": 4, "FIVE_SLANT": 5, "FIVE_ACTION": 5}
+	total := 0
+	for _, id := range ids {
+		if counts[id] == 0 {
+			return false
+		}
+		total += counts[id]
+	}
+	return total == 8
+}
+
 type Dialogue struct {
-	ID        string  `json:"id"`
-	SpeakerID *string `json:"speakerId"`
-	Kind      string  `json:"kind"`
-	Text      string  `json:"text"`
+	Balloon   *Balloon `json:"balloon,omitempty"`
+	ID        string   `json:"id"`
+	SpeakerID *string  `json:"speakerId"`
+	Kind      string   `json:"kind"`
+	Text      string   `json:"text"`
 }
 type PanelOutfit struct {
 	CharacterID string `json:"characterId"`
@@ -42,15 +80,16 @@ type PanelOutfit struct {
 const NoSampleSketch = -1
 
 type Panel struct {
-	ID               string            `json:"id"`
-	Narrative        string            `json:"narrative"`
-	Scene            string            `json:"scene"`
-	Shot             string            `json:"shot"`
-	Angle            string            `json:"angle"`
-	Action           string            `json:"action"`
-	Emotion          string            `json:"emotion"`
-	CharacterIDs     []string          `json:"characterIds"`
-	Continuity       string            `json:"continuity"`
+	Crop               *Crop             `json:"crop,omitempty"`
+	ID                 string            `json:"id"`
+	Narrative          string            `json:"narrative"`
+	Scene              string            `json:"scene"`
+	Shot               string            `json:"shot"`
+	Angle              string            `json:"angle"`
+	Action             string            `json:"action"`
+	Emotion            string            `json:"emotion"`
+	CharacterIDs       []string          `json:"characterIds"`
+	Continuity         string            `json:"continuity"`
 	Dialogues          []Dialogue        `json:"dialogues"`
 	LetteringPlacement *string           `json:"letteringPlacement,omitempty"`
 	GeneratedImage     *GeneratedImage   `json:"generatedImage,omitempty"`
@@ -67,6 +106,7 @@ type GeneratedImage struct {
 	Anchors    []AnchorSnapshot     `json:"anchors,omitempty"`
 }
 type Draft struct {
+	PageTemplates []string           `json:"pageTemplates,omitempty"`
 	SchemaVersion int                `json:"schemaVersion"`
 	ID            string             `json:"id"`
 	Title         string             `json:"title"`
@@ -113,7 +153,7 @@ func (d Draft) Validate() error {
 	if (d.Format == "VERTICAL_STRIP" && d.Direction != "TOP_TO_BOTTOM") || (d.Format == "PAGED" && !oneOf(d.Direction, "LEFT_TO_RIGHT", "RIGHT_TO_LEFT")) {
 		return invalid
 	}
-	if len(d.Characters) != 2 || len(d.Panels) != 8 {
+	if !validPageTemplates(d.PageTemplates) || len(d.Characters) != 2 || len(d.Panels) != 8 {
 		return invalid
 	}
 	ids := map[string]bool{d.ID: true}
@@ -172,6 +212,9 @@ func (d Draft) Validate() error {
 		anchors[anchor.ID] = anchor
 	}
 	for _, p := range d.Panels {
+		if c := p.Crop; c != nil && !(c.X >= 0 && c.X <= 1 && c.Y >= 0 && c.Y <= 1 && c.Zoom >= 1 && c.Zoom <= 4) {
+			return invalid
+		}
 		if !validAnchorSelections(p.AnchorReferences, anchors) {
 			return invalid
 		}
@@ -196,7 +239,7 @@ func (d Draft) Validate() error {
 				seen[ref.CharacterID] = true
 			}
 		}
-		if !oneOf(p.ReferenceView, "", "FRONT", "LEFT", "BACK", "RIGHT") || (p.LetteringPlacement != nil && !oneOf(*p.LetteringPlacement, "BELOW", "ABOVE", "OVERLAY_TOP", "OVERLAY_BOTTOM")) || !add(p.ID) || p.SketchIndex < NoSampleSketch || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
+		if !oneOf(p.ReferenceView, "", "FRONT", "LEFT", "BACK", "RIGHT") || (p.LetteringPlacement != nil && !oneOf(*p.LetteringPlacement, "BELOW", "ABOVE", "OVERLAY_TOP", "OVERLAY_BOTTOM", "BALLOON")) || !add(p.ID) || p.SketchIndex < NoSampleSketch || p.SketchIndex >= 8 || len(p.CharacterIDs) == 0 || len(p.CharacterIDs) > 2 || p.Dialogues == nil || len(p.Dialogues) > 8 || !oneOf(p.Shot, "ESTABLISHING", "WIDE", "MEDIUM", "CLOSE_UP", "EXTREME_CLOSE_UP") {
 			return invalid
 		}
 		for _, s := range []string{p.Narrative, p.Scene, p.Angle, p.Action, p.Emotion, p.Continuity} {
@@ -222,7 +265,7 @@ func (d Draft) Validate() error {
 			panelCast[id] = true
 		}
 		for _, line := range p.Dialogues {
-			if !add(line.ID) || !oneOf(line.Kind, "NARRATION", "SPEECH", "SFX") || !fits(line.Text, 500) || (line.SpeakerID != nil && !panelCast[*line.SpeakerID]) {
+			if !validBalloon(line.Balloon) || !add(line.ID) || !oneOf(line.Kind, "NARRATION", "SPEECH", "SFX") || !fits(line.Text, 500) || (line.SpeakerID != nil && !panelCast[*line.SpeakerID]) {
 				return invalid
 			}
 		}

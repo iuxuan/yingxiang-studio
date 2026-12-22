@@ -1,3 +1,4 @@
+import { PAGE } from './pageTemplates.ts';
 import {
   dialogueLabel,
   NO_SAMPLE_SKETCH,
@@ -218,9 +219,11 @@ export function layoutExportPanel(options: {
   } = options;
 
   const innerWidth = Math.max(40, width - borderWidth * 2);
-  const artHeight = Math.round(innerWidth / clampArtRatio(artRatio, 1));
+
   const preferredPlacement = panelLetteringPlacement(panel);
-  const visibleLines = panel.dialogues.filter(line => line.text.trim().length > 0);
+  const inArt = preferredPlacement === 'BALLOON';
+  const artHeight = inArt ? innerWidth / artRatio : Math.round(innerWidth / clampArtRatio(artRatio, 1));
+  const visibleLines = inArt ? [] : panel.dialogues.filter(line => line.text.trim().length > 0);
 
   const letteringPadX = variant === 'strip' ? 14 : 11;
   const letteringPadY = variant === 'strip' ? 12 : 9;
@@ -428,6 +431,15 @@ export function layoutPagedDocuments(
 ): ExportDocumentLayout[] {
   const rtl = preset === 'JP_PAGE';
   const manga = rtl;
+  if (draft.pageTemplates) {
+    return draft.pageTemplates.map((_, index, ids) => ({
+      preset, rtl, manga, pageNumber: index + 1, pageCount: ids.length,
+      ...PAGE, scale: computeExportScale(PAGE.width, PAGE.height), background: '#fff',
+      header: { kicker: '', titleLines: [], subtitle: '', height: 0 },
+      footer: { primary: '', secondary: '', y: PAGE.height, height: 0 },
+      panels: [], fallbackCount: 0,
+    }));
+  }
   const pages = composeReadingPages(draft.panels);
   const width = PAGE_LOGICAL_WIDTH;
   const pad = 18;

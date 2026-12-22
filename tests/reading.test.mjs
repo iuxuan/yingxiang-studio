@@ -82,7 +82,7 @@ test('切换三种阅读版式不改变文字位置偏好、对白顺序、图�
     applyReadingPreset(draft, preset.id);
     assert.deepEqual(draft.panels, beforePanels);
     assert.deepEqual(draft.characters, beforeCharacters);
-    assert.equal(draft.panels[3].letteringPlacement, undefined);
+    assert.equal(draft.panels[3].letteringPlacement, 'BALLOON');
   }
 });
 

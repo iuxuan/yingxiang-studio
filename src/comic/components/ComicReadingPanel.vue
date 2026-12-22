@@ -9,6 +9,7 @@ import {
   type LetteringPlacement,
   type Panel,
 } from '../draft.ts';
+import ComicPage from './ComicPage.vue';
 import AssetTile from './AssetTile.vue';
 import '../reader.css';
 
@@ -175,7 +176,10 @@ function kindClass(kind: string) {
     :data-lettering-fallback="String(fellBack)"
     :aria-label="panel.narrative || '漫画分镜'"
   >
-    <div class="comic-stage">
+    <div v-if="preferredPlacement === 'BALLOON'" class="comic-stage">
+      <ComicPage :draft="draft" :strip-panel="panel" />
+    </div>
+    <div v-else class="comic-stage">
       <div ref="artEl" class="comic-art" :style="artStyle">
         <AssetTile
           :preset="draft.samplePreset"

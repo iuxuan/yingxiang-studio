@@ -1,3 +1,4 @@
+import { pageTemplates } from './pageTemplates.ts';
 import type { ComicDraft, Panel } from './draft.ts';
 
 export const readingPresets = [
@@ -51,4 +52,15 @@ export function groupReadingSpreads(pages: ReadingPage[], spread: boolean): Read
 export function stripSpacing(panel: Panel, next?: Panel): 'beat' | 'pause' | 'scene' {
   if (!next || (panel.scene.includes(' · ') && next.scene.split(' · ')[0] !== panel.scene.split(' · ')[0])) return 'scene';
   return panel.shot === 'EXTREME_CLOSE_UP' || !panel.dialogues.some(line => line.text.trim()) ? 'pause' : 'beat';
+}
+
+export function pagedReadingPages(draft: ComicDraft): ReadingPage[] {
+  const { panels, pageTemplates: ids } = draft;
+  if (!ids) return composeReadingPages(panels);
+  let offset = 0;
+  return ids.map(id => {
+    const group = panels.slice(offset, offset + pageTemplates[id].length);
+    offset += group.length;
+    return { id: group[0]!.id, panels: group, layout: 'solo' as const };
+  });
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -101,5 +102,37 @@ func TestModelNotOpenShowsActivationGuidance(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "开通管理") ||
 		strings.Contains(rec.Body.String(), "private provider details") {
 		t.Fatalf("unexpected response: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPlannedBalloonDraft(t *testing.T) {
+	data, err := os.ReadFile("../project/testdata/draft.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var draft project.Draft
+	if err := json.Unmarshal(data, &draft); err != nil {
+		t.Fatal(err)
+	}
+	input := request{StoryBrief: draft.StoryBrief}
+	for _, c := range draft.Characters {
+		input.Characters = append(input.Characters, character{ID: c.ID, Name: c.Name})
+	}
+	const shot = `{"narrative":"出发","scene":"院子","shot":"MEDIUM","angle":"平视","action":"走","emotion":"期待","continuity":"向南","cast":["A"],"dialogues":[]}`
+	var plan outline
+	if err := json.Unmarshal([]byte(`{"panels":[`+strings.TrimSuffix(strings.Repeat(shot+",", 8), ",")+`]}`), &plan); err != nil {
+		t.Fatal(err)
+	}
+	draft.Panels, err = plan.toPanels(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range draft.Panels {
+		if p.LetteringPlacement == nil || *p.LetteringPlacement != "BALLOON" {
+			t.Fatal("expected BALLOON")
+		}
+	}
+	if err := draft.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -990,3 +990,10 @@
   .strip-reading-footer > span:nth-child(2) { display: none; }
   .reading-preset-grid { grid-template-columns: 1fr; }
 }
+
+.comic-page-swiper .comic-sheet.template-page {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  aspect-ratio: 1200 / 1700;
+}

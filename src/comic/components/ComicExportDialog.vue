@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useAuth } from '../../auth/context.ts';
 import { NO_SAMPLE_SKETCH, type ComicDraft } from '../draft.ts';
-import { composeReadingPages, currentReadingPreset, type ReadingPreset } from '../reading.ts';
+import { pagedReadingPages, currentReadingPreset, type ReadingPreset } from '../reading.ts';
 import {
   renderComicPngExport,
   revokeExportedPages,
@@ -33,7 +33,7 @@ const fallbackCount = ref(0);
 const missingImageCount = ref(0);
 let requestToken = 0;
 
-const pageCount = computed(() => composeReadingPages(props.draft.panels).length);
+const pageCount = computed(() => pagedReadingPages(props.draft).length);
 const hasSamples = computed(() =>
   props.draft.panels.some(
     panel => panel.generatedImage?.source === 'mock' || (!panel.generatedImage && panel.sketchIndex !== NO_SAMPLE_SKETCH),

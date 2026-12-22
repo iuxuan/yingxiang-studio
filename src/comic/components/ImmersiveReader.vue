@@ -4,7 +4,8 @@ import { Swiper, SwiperSlide } from 'swiper/vue';
 import { A11y, Keyboard, Zoom } from 'swiper/modules';
 import type { Swiper as SwiperInstance } from 'swiper';
 import type { ComicDraft } from '../draft.ts';
-import { composeReadingPages, currentReadingPreset, groupReadingSpreads, stripSpacing } from '../reading.ts';
+import { pagedReadingPages, composeReadingPages, currentReadingPreset, groupReadingSpreads, stripSpacing } from '../reading.ts';
+import ComicPage from './ComicPage.vue';
 import ComicReadingPanel from './ComicReadingPanel.vue';
 import Icon from './WorkbenchIcon.vue';
 import 'swiper/css';
@@ -15,7 +16,7 @@ const props = defineProps<{ draft: ComicDraft; startPanelId?: string; blocked?: 
 const emit = defineEmits<{ progress: [panelId: string] }>();
 const host = ref<HTMLElement | null>(null);
 const slider = shallowRef<SwiperInstance>();
-const pages = computed(() => composeReadingPages(props.draft.panels));
+const pages = computed(() => strip.value ? composeReadingPages(props.draft.panels) : pagedReadingPages(props.draft));
 const rtl = computed(() => props.draft.direction === 'RIGHT_TO_LEFT');
 const strip = computed(() => props.draft.format === 'VERTICAL_STRIP');
 const spread = ref(false);
@@ -134,13 +135,18 @@ onBeforeUnmount(() => {
           <SwiperSlide v-for="unit in units" :key="unit[0]!.id">
             <div class="swiper-zoom-container">
               <div class="comic-spread swiper-zoom-target" :dir="rtl ? 'rtl' : 'ltr'">
-                <section v-for="page in unit" :key="page.id" class="comic-sheet" :class="{ 'manga-sheet': rtl }" :aria-label="`第 ${pages.indexOf(page) + 1} 页`" dir="ltr">
+                <template v-for="page in unit" :key="page.id">
+                <section v-if="draft.pageTemplates" class="comic-sheet template-page" dir="ltr" :aria-label="`第 ${pages.indexOf(page) + 1} 页`">
+                  <ComicPage :draft="draft" :page-index="pages.indexOf(page)" :page-panels="page.panels" />
+                </section>
+                <section v-else class="comic-sheet" :class="{ 'manga-sheet': rtl }" :aria-label="`第 ${pages.indexOf(page) + 1} 页`" dir="ltr">
                   <header class="comic-sheet-heading"><strong>{{ draft.title || '未命名漫画' }}</strong><span>第 01 话</span></header>
                   <div class="comic-page-grid" :class="[`layout-${page.layout}`, { 'page-order-rtl': rtl }]">
                     <ComicReadingPanel v-for="panel in page.panels" :key="panel.id" :draft="draft" :panel="panel" />
                   </div>
                   <footer class="comic-folio">{{ String(pages.indexOf(page) + 1).padStart(2, '0') }}</footer>
                 </section>
+                </template>
               </div>
             </div>
           </SwiperSlide>

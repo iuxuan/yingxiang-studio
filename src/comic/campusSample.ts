@@ -1,4 +1,5 @@
-import type { Character, ComicDraft, Panel } from './draft.ts';
+import { defaultTemplates } from './pageTemplates.ts';
+import type { Character, Dialogue, ComicDraft, Panel } from './draft.ts';
 
 // Pixel rectangles of the individual figures in the authored 1672×941 sheet.
 // Titles, view labels and the enlarged face stay outside generation inputs.
@@ -32,6 +33,37 @@ const beats: { narrative: string; shot: string; angle: string; action: string; e
   { narrative: '一起走出摊位', shot: 'MEDIUM', angle: '两人身后的跟拍', action: '知夏带着相机走上银杏道，林川把传单收进帆布袋，从她左边跟上。', emotion: '轻松、期待', speaker: 1, line: '现在就去？' },
   { narrative: '把下一话留给日落', shot: 'WIDE', angle: '从身后拉远，银杏道延伸至夕阳', action: '两人沿同一条路走向操场，影子被斜阳拉长。', emotion: '温暖、余韵', speaker: 0, line: '再晚一点，光就跑了。' },
 ];
+
+// panelArtIndex maps the eight story frames to atlas tiles 8–15.
+function frame(x: number, y: number, balloon?: Dialogue['balloon']) {
+  return { crop: { x, y, zoom: 1 }, balloon };
+}
+function sampleBalloon(balloon?: Dialogue['balloon']) {
+  return balloon ? { balloon: { ...balloon } } : {};
+}
+
+const staging = {
+  'campus-club-3d': [
+    frame(.5, .445, { x: .49, y: .245, shape: 'BOX' }),
+    frame(.5, .44, { x: .275, y: .43, tailX: .656, tailY: .36 }),
+    frame(.5, .49, { x: .37, y: .15, shape: 'BOX' }),
+    frame(.52, .5, { x: .29, y: .81, tailX: .59, tailY: .636 }),
+    frame(.5, .5),
+    frame(.53, .5, { x: .32, y: .84, tailX: .49, tailY: .66 }),
+    frame(.5, .5, { x: .17, y: .05, tailX: .315, tailY: .145 }),
+    frame(.5, .53, { x: .76, y: .32, tailX: .624, tailY: .53 }),
+  ],
+  'campus-club': [
+    frame(.5, .405, { x: .245, y: .545, shape: 'BOX' }),
+    frame(.5, .51, { x: .27, y: .405, tailX: .632, tailY: .54 }),
+    frame(.5, .49, { x: .61, y: .8, shape: 'BOX' }),
+    frame(.54, .5, { x: .3, y: .825, tailX: .68, tailY: .625 }),
+    frame(.5, .51),
+    frame(.55, .5, { x: .34, y: .84, tailX: .397, tailY: .605 }),
+    frame(.5, .5, { x: .17, y: .05, tailX: .218, tailY: .2 }),
+    frame(.5, .59, { x: .73, y: .55, tailX: .595, tailY: .756 }),
+  ],
+};
 
 export function createCampusSampleDraft(preset: keyof typeof campusAssets = 'campus-club-3d'): ComicDraft {
   const characters: Character[] = [
@@ -69,13 +101,15 @@ export function createCampusSampleDraft(preset: keyof typeof campusAssets = 'cam
     continuity: index < 6
       ? '林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。'
       : '沿同一条银杏道离开招新摊，林川在左、知夏在右。保留衣着、帆布袋和相机。',
-    dialogues: [{ id: crypto.randomUUID(), speakerId: beat.speaker === null ? null : characters[beat.speaker]!.id, kind: beat.speaker === null ? 'NARRATION' : 'SPEECH', text: beat.line }],
+    dialogues: [{ id: crypto.randomUUID(), speakerId: beat.speaker === null ? null : characters[beat.speaker]!.id, kind: beat.speaker === null ? 'NARRATION' : 'SPEECH', text: beat.line, ...sampleBalloon(staging[preset][index]!.balloon) }],
+    letteringPlacement: 'BALLOON',
+    crop: { ...staging[preset][index]!.crop },
     sketchIndex: index,
   }));
   return {
     schemaVersion: 1, id: crypto.randomUUID(), version: 1, updatedAt: new Date().toISOString(),
     title: '学姐，社团还招人吗？', storyBrief: '大学摄影社招新日。新生林川在摊位前来回犹豫，摄影社学姐沈知夏主动递出传单。一句本来准备了很久的搭话，变成两个人去拍日落的约定。',
     samplePreset: preset, stylePreset: preset === 'campus-club-3d' ? 'ANIME_3D' : 'KR_COLOR_WEBTOON', format: 'VERTICAL_STRIP', direction: 'TOP_TO_BOTTOM',
-    characters, panels,
+    characters, panels, pageTemplates: [...defaultTemplates],
   };
 }

@@ -1,0 +1,642 @@
+[
+  {
+    "schemaVersion": 1,
+    "id": "67794297-1c9d-48ca-b61b-5e2578442954",
+    "version": 1,
+    "updatedAt": "2026-12-22T02:09:09.520Z",
+    "title": "学姐，社团还招人吗？",
+    "storyBrief": "大学摄影社招新日。新生林川在摊位前来回犹豫，摄影社学姐沈知夏主动递出传单。一句本来准备了很久的搭话，变成两个人去拍日落的约定。",
+    "samplePreset": "campus-club",
+    "stylePreset": "KR_COLOR_WEBTOON",
+    "format": "VERTICAL_STRIP",
+    "direction": "TOP_TO_BOTTOM",
+    "characters": [
+      {
+        "id": "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+        "name": "沈知夏",
+        "appearance": "22 岁的摄影社学姐，深栗色低马尾，杏仁眼，左侧戴银色月牙发夹。讲话时会先看着对方，常带一点似笑非笑的神情。",
+        "costume": "鼠尾草绿修身方领针织衫、炭灰高腰及膝裙、黑色不透肤连裤袜和短靴，带一台复古相机。",
+        "traits": "银色月牙发夹、深栗色低马尾、绿色方领针织衫",
+        "details": {
+          "age": "22",
+          "gender": "女",
+          "occupation": "摄影社招新负责人",
+          "summary": "擅长捕捉日常，也擅长用一句玩笑化解尴尬。",
+          "backstory": "大学四年级，习惯在傍晚拍校园。招新那天，她留意到一个已经在摊前走过两次的新生。",
+          "notes": ""
+        }
+      },
+      {
+        "id": "2b5410d2-dcc6-43dd-8370-4350b61e40b2",
+        "name": "林川",
+        "appearance": "20 岁的大学新生，微卷短黑发，和陌生人说话时容易脸红。",
+        "costume": "深蓝外套、白色圆领衫，背米白帆布袋。",
+        "traits": "微卷黑发、深蓝外套、帆布袋",
+        "details": {
+          "age": "20",
+          "gender": "男",
+          "occupation": "大一新生",
+          "summary": "想加入摄影社，却为一句搭话练习了一整个下午。",
+          "backstory": "刚入学时用手机拍了许多校园风景。路过社团招新摊位，他想试着认识有相同爱好的人。",
+          "notes": ""
+        }
+      }
+    ],
+    "panels": [
+      {
+        "id": "e8465506-6ade-43df-a399-2ca1bb373aaa",
+        "narrative": "在招新摊前停步",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "ESTABLISHING",
+        "angle": "平视广角，摊位在右",
+        "action": "林川从左侧走过银杏道，在摄影社的招新摊前放慢脚步。沈知夏坐在桌后，手里拿着相机。两位社员站在她身后，见林川停下便相视一笑。",
+        "emotion": "想上前又犹豫",
+        "characterIds": [
+          "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+          "2b5410d2-dcc6-43dd-8370-4350b61e40b2"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "fac6b953-39b1-4710-aedf-861af1e12c62",
+            "speakerId": null,
+            "kind": "NARRATION",
+            "text": "我在这个摊位前，已经绕了两圈。",
+            "balloon": {
+              "x": 0.245,
+              "y": 0.545,
+              "shape": "BOX"
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.405,
+          "zoom": 1
+        },
+        "sketchIndex": 0
+      },
+      {
+        "id": "583d2cb3-68d2-4967-beee-6d0c240946b6",
+        "narrative": "学姐先开口",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "MEDIUM",
+        "angle": "同侧平视，学姐在右",
+        "action": "知夏发现林川停在桌前，微微前倾，从右向左递出米白色传单，抬眼等他接。",
+        "emotion": "从容，带一点调侃",
+        "characterIds": [
+          "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+          "2b5410d2-dcc6-43dd-8370-4350b61e40b2"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "5f355f46-94fa-4c83-bf1b-9f67dc7f22aa",
+            "speakerId": "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+            "kind": "SPEECH",
+            "text": "你在这儿绕了两圈。要进来看看吗？",
+            "balloon": {
+              "x": 0.27,
+              "y": 0.405,
+              "tailX": 0.632,
+              "tailY": 0.54
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.51,
+          "zoom": 1
+        },
+        "sketchIndex": 1
+      },
+      {
+        "id": "e950f9a5-13e8-4472-8dfc-34026cce6405",
+        "narrative": "接过传单的停顿",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "EXTREME_CLOSE_UP",
+        "angle": "桌边斜俯拍，保留左右方向",
+        "action": "林川从左伸手，握住传单空着的一角。知夏从右松开指尖。",
+        "emotion": "短暂的紧张",
+        "characterIds": [
+          "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+          "2b5410d2-dcc6-43dd-8370-4350b61e40b2"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "1eabe68e-32ce-4636-be4a-4a23b2d8f855",
+            "speakerId": null,
+            "kind": "NARRATION",
+            "text": "我本来练过开场白。",
+            "balloon": {
+              "x": 0.61,
+              "y": 0.8,
+              "shape": "BOX"
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.49,
+          "zoom": 1
+        },
+        "sketchIndex": 2
+      },
+      {
+        "id": "dd34e753-d37b-4900-915f-df202ba99c07",
+        "narrative": "新生说出第一句话",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "CLOSE_UP",
+        "angle": "林川左侧近景，向画面右侧看",
+        "action": "林川攥住传单，抬眼望向知夏，耳尖微红。",
+        "emotion": "紧张又认真",
+        "characterIds": [
+          "2b5410d2-dcc6-43dd-8370-4350b61e40b2"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "786b5121-7992-4082-9996-9b872f821c9d",
+            "speakerId": "2b5410d2-dcc6-43dd-8370-4350b61e40b2",
+            "kind": "SPEECH",
+            "text": "学姐，社团还招人吗？",
+            "balloon": {
+              "x": 0.3,
+              "y": 0.825,
+              "tailX": 0.68,
+              "tailY": 0.625
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.54,
+          "y": 0.5,
+          "zoom": 1
+        },
+        "sketchIndex": 3
+      },
+      {
+        "id": "8a32ead7-5eb8-4fde-b883-bebdc8a24bb5",
+        "narrative": "镜头落到相机上",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "CLOSE_UP",
+        "angle": "桌面斜俯拍",
+        "action": "林川把传单暂放在桌沿，镜头停在米白传单和一旁的复古相机上。",
+        "emotion": "留出一拍",
+        "characterIds": [
+          "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+          "2b5410d2-dcc6-43dd-8370-4350b61e40b2"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "82920338-d3ed-49b1-b698-e60c717b12ec",
+            "speakerId": null,
+            "kind": "NARRATION",
+            "text": ""
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.51,
+          "zoom": 1
+        },
+        "sketchIndex": 4
+      },
+      {
+        "id": "e5e10a46-51bb-4dea-9b6b-d11d7d392efd",
+        "narrative": "学姐发出邀请",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "CLOSE_UP",
+        "angle": "知夏右侧近景，向画面左侧看",
+        "action": "知夏稍稍侧过脸，视线停在林川脸上，嘴角轻轻一挑。银色月牙发夹映着午后的光。",
+        "emotion": "含笑试探",
+        "characterIds": [
+          "faff0cd8-4b5f-4f60-aa6d-50a57e653d21"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "204cbefb-91f2-490a-8451-477e501dc494",
+            "speakerId": "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+            "kind": "SPEECH",
+            "text": "招啊。那你敢不敢跟我去拍日落？",
+            "balloon": {
+              "x": 0.34,
+              "y": 0.84,
+              "tailX": 0.397,
+              "tailY": 0.605
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.55,
+          "y": 0.5,
+          "zoom": 1
+        },
+        "sketchIndex": 5
+      },
+      {
+        "id": "fc82d169-cb3b-44ec-ac94-ea7caea6e77b",
+        "narrative": "一起走出摊位",
+        "scene": "校园银杏道 · 傍晚",
+        "shot": "MEDIUM",
+        "angle": "两人身后的跟拍",
+        "action": "知夏带着相机走上银杏道，林川把传单收进帆布袋，从她左边跟上。",
+        "emotion": "轻松、期待",
+        "characterIds": [
+          "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+          "2b5410d2-dcc6-43dd-8370-4350b61e40b2"
+        ],
+        "continuity": "沿同一条银杏道离开招新摊，林川在左、知夏在右。保留衣着、帆布袋和相机。",
+        "dialogues": [
+          {
+            "id": "91c082ad-fb85-4746-9c75-bc66609c7e04",
+            "speakerId": "2b5410d2-dcc6-43dd-8370-4350b61e40b2",
+            "kind": "SPEECH",
+            "text": "现在就去？",
+            "balloon": {
+              "x": 0.17,
+              "y": 0.05,
+              "tailX": 0.218,
+              "tailY": 0.2
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.5,
+          "zoom": 1
+        },
+        "sketchIndex": 6
+      },
+      {
+        "id": "b596a096-7c1f-4045-8e32-fb11b03f342f",
+        "narrative": "把下一话留给日落",
+        "scene": "校园银杏道 · 傍晚",
+        "shot": "WIDE",
+        "angle": "从身后拉远，银杏道延伸至夕阳",
+        "action": "两人沿同一条路走向操场，影子被斜阳拉长。",
+        "emotion": "温暖、余韵",
+        "characterIds": [
+          "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+          "2b5410d2-dcc6-43dd-8370-4350b61e40b2"
+        ],
+        "continuity": "沿同一条银杏道离开招新摊，林川在左、知夏在右。保留衣着、帆布袋和相机。",
+        "dialogues": [
+          {
+            "id": "c4606935-d457-4738-be01-b03f707d4918",
+            "speakerId": "faff0cd8-4b5f-4f60-aa6d-50a57e653d21",
+            "kind": "SPEECH",
+            "text": "再晚一点，光就跑了。",
+            "balloon": {
+              "x": 0.73,
+              "y": 0.55,
+              "tailX": 0.595,
+              "tailY": 0.756
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.59,
+          "zoom": 1
+        },
+        "sketchIndex": 7
+      }
+    ],
+    "pageTemplates": [
+      "FIVE_SLANT",
+      "THREE_CLOSE"
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "id": "94fbe8b9-591c-419f-ba28-011ed00f8c14",
+    "version": 1,
+    "updatedAt": "2026-12-22T02:09:09.521Z",
+    "title": "学姐，社团还招人吗？",
+    "storyBrief": "大学摄影社招新日。新生林川在摊位前来回犹豫，摄影社学姐沈知夏主动递出传单。一句本来准备了很久的搭话，变成两个人去拍日落的约定。",
+    "samplePreset": "campus-club-3d",
+    "stylePreset": "ANIME_3D",
+    "format": "VERTICAL_STRIP",
+    "direction": "TOP_TO_BOTTOM",
+    "characters": [
+      {
+        "id": "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+        "name": "沈知夏",
+        "appearance": "24 岁的成年摄影社学姐，黑色长卷发在发尾渐变为银灰色，灰色杏仁眼，左侧戴银色月牙发夹。鹅蛋脸，五官立体，腰线清晰，身材比例修长。",
+        "costume": "白色不透肤立领修身衬衫、黑色短款西装外套、高腰黑色百褶短裙、黑色不透肤连裤袜和黑色短靴，外出拍摄时带复古相机。",
+        "traits": "黑银渐变长卷发、灰色杏仁眼、左侧银色月牙发夹",
+        "details": {
+          "age": "24",
+          "gender": "女",
+          "occupation": "摄影社返校指导学姐",
+          "summary": "擅长捕捉日常，也擅长用一句玩笑化解尴尬。",
+          "backstory": "毕业后从事摄影工作，傍晚常回校园取景。返校协助社团招新那天，她留意到一个已经在摊前走过两次的新生。",
+          "notes": ""
+        }
+      },
+      {
+        "id": "2ae979f7-5abe-4874-a1c0-4c2301bc0d35",
+        "name": "林川",
+        "appearance": "20 岁的大学新生，微卷短黑发，和陌生人说话时容易脸红。",
+        "costume": "深蓝外套、白色圆领衫，背米白帆布袋。",
+        "traits": "微卷黑发、深蓝外套、帆布袋",
+        "details": {
+          "age": "20",
+          "gender": "男",
+          "occupation": "大一新生",
+          "summary": "想加入摄影社，却为一句搭话练习了一整个下午。",
+          "backstory": "刚入学时用手机拍了许多校园风景。路过社团招新摊位，他想试着认识有相同爱好的人。",
+          "notes": ""
+        }
+      }
+    ],
+    "panels": [
+      {
+        "id": "8398f03f-c4da-4e3e-a7d8-18a24bf44f2b",
+        "narrative": "在招新摊前停步",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "ESTABLISHING",
+        "angle": "平视广角，摊位在右",
+        "action": "林川从左侧走过银杏道，在摄影社的招新摊前放慢脚步。沈知夏坐在桌后，手里拿着相机。两位社员站在她身后，见林川停下便相视一笑。",
+        "emotion": "想上前又犹豫",
+        "characterIds": [
+          "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+          "2ae979f7-5abe-4874-a1c0-4c2301bc0d35"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "5c1bff75-435a-4449-9c66-f20701455732",
+            "speakerId": null,
+            "kind": "NARRATION",
+            "text": "我在这个摊位前，已经绕了两圈。",
+            "balloon": {
+              "x": 0.49,
+              "y": 0.245,
+              "shape": "BOX"
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.445,
+          "zoom": 1
+        },
+        "sketchIndex": 0
+      },
+      {
+        "id": "4b7a42a2-d9a2-4f45-a747-882af27c1f99",
+        "narrative": "学姐先开口",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "MEDIUM",
+        "angle": "同侧平视，学姐在右",
+        "action": "知夏发现林川停在桌前，微微前倾，从右向左递出米白色传单，抬眼等他接。",
+        "emotion": "从容，带一点调侃",
+        "characterIds": [
+          "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+          "2ae979f7-5abe-4874-a1c0-4c2301bc0d35"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "de3c2cfa-d74f-4b35-a999-1603d081940d",
+            "speakerId": "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+            "kind": "SPEECH",
+            "text": "你在这儿绕了两圈。要进来看看吗？",
+            "balloon": {
+              "x": 0.275,
+              "y": 0.43,
+              "tailX": 0.656,
+              "tailY": 0.36
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.44,
+          "zoom": 1
+        },
+        "sketchIndex": 1
+      },
+      {
+        "id": "7ff38f5a-999f-439e-801a-b140e953a401",
+        "narrative": "接过传单的停顿",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "EXTREME_CLOSE_UP",
+        "angle": "桌边斜俯拍，保留左右方向",
+        "action": "林川从左伸手，握住传单空着的一角。知夏从右松开指尖。",
+        "emotion": "短暂的紧张",
+        "characterIds": [
+          "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+          "2ae979f7-5abe-4874-a1c0-4c2301bc0d35"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "f701b3d0-2bab-4e60-a12e-2432384e4bf7",
+            "speakerId": null,
+            "kind": "NARRATION",
+            "text": "我本来练过开场白。",
+            "balloon": {
+              "x": 0.37,
+              "y": 0.15,
+              "shape": "BOX"
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.49,
+          "zoom": 1
+        },
+        "sketchIndex": 2
+      },
+      {
+        "id": "821916ed-acc8-4328-b38f-b864edfc35b0",
+        "narrative": "新生说出第一句话",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "CLOSE_UP",
+        "angle": "林川左侧近景，向画面右侧看",
+        "action": "林川攥住传单，抬眼望向知夏，耳尖微红。",
+        "emotion": "紧张又认真",
+        "characterIds": [
+          "2ae979f7-5abe-4874-a1c0-4c2301bc0d35"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "1f82ce93-07c5-4d5b-ade2-7c0fb5fbaa25",
+            "speakerId": "2ae979f7-5abe-4874-a1c0-4c2301bc0d35",
+            "kind": "SPEECH",
+            "text": "学姐，社团还招人吗？",
+            "balloon": {
+              "x": 0.29,
+              "y": 0.81,
+              "tailX": 0.59,
+              "tailY": 0.636
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.52,
+          "y": 0.5,
+          "zoom": 1
+        },
+        "sketchIndex": 3
+      },
+      {
+        "id": "5072623a-3a33-4054-b270-8a94f76dc226",
+        "narrative": "镜头落到相机上",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "CLOSE_UP",
+        "angle": "桌面斜俯拍",
+        "action": "林川把传单暂放在桌沿，镜头停在米白传单和一旁的复古相机上。",
+        "emotion": "留出一拍",
+        "characterIds": [
+          "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+          "2ae979f7-5abe-4874-a1c0-4c2301bc0d35"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "f4efe8d9-f672-4058-8ab6-685ea372ae2a",
+            "speakerId": null,
+            "kind": "NARRATION",
+            "text": ""
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.5,
+          "zoom": 1
+        },
+        "sketchIndex": 4
+      },
+      {
+        "id": "d79e47c9-452a-4ece-b77e-1c6580a79151",
+        "narrative": "学姐发出邀请",
+        "scene": "校园摄影社招新摊 · 午后",
+        "shot": "CLOSE_UP",
+        "angle": "知夏右侧近景，向画面左侧看",
+        "action": "知夏稍稍侧过脸，视线停在林川脸上，嘴角轻轻一挑。银色月牙发夹映着午后的光。",
+        "emotion": "含笑试探",
+        "characterIds": [
+          "f14c1889-5ba2-40d6-bb42-8f00577b77da"
+        ],
+        "continuity": "林川始终在画面左侧，知夏在右侧。服装、月牙发夹、相机和招新传单保持一致。",
+        "dialogues": [
+          {
+            "id": "1af6ed84-11f7-4a8d-b667-0d12f6747768",
+            "speakerId": "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+            "kind": "SPEECH",
+            "text": "招啊。那你敢不敢跟我去拍日落？",
+            "balloon": {
+              "x": 0.32,
+              "y": 0.84,
+              "tailX": 0.49,
+              "tailY": 0.66
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.53,
+          "y": 0.5,
+          "zoom": 1
+        },
+        "sketchIndex": 5
+      },
+      {
+        "id": "5e561404-7d2e-4a52-a1fc-c06a4e0e407a",
+        "narrative": "一起走出摊位",
+        "scene": "校园银杏道 · 傍晚",
+        "shot": "MEDIUM",
+        "angle": "两人身后的跟拍",
+        "action": "知夏带着相机走上银杏道，林川把传单收进帆布袋，从她左边跟上。",
+        "emotion": "轻松、期待",
+        "characterIds": [
+          "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+          "2ae979f7-5abe-4874-a1c0-4c2301bc0d35"
+        ],
+        "continuity": "沿同一条银杏道离开招新摊，林川在左、知夏在右。保留衣着、帆布袋和相机。",
+        "dialogues": [
+          {
+            "id": "079c462c-0c3f-4fcd-bd98-c7c2b40a5a68",
+            "speakerId": "2ae979f7-5abe-4874-a1c0-4c2301bc0d35",
+            "kind": "SPEECH",
+            "text": "现在就去？",
+            "balloon": {
+              "x": 0.17,
+              "y": 0.05,
+              "tailX": 0.315,
+              "tailY": 0.145
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.5,
+          "zoom": 1
+        },
+        "sketchIndex": 6
+      },
+      {
+        "id": "b570b36f-5b6a-40bc-9775-7a1fd6fca863",
+        "narrative": "把下一话留给日落",
+        "scene": "校园银杏道 · 傍晚",
+        "shot": "WIDE",
+        "angle": "从身后拉远，银杏道延伸至夕阳",
+        "action": "两人沿同一条路走向操场，影子被斜阳拉长。",
+        "emotion": "温暖、余韵",
+        "characterIds": [
+          "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+          "2ae979f7-5abe-4874-a1c0-4c2301bc0d35"
+        ],
+        "continuity": "沿同一条银杏道离开招新摊，林川在左、知夏在右。保留衣着、帆布袋和相机。",
+        "dialogues": [
+          {
+            "id": "96612435-254c-406a-8dd6-201d2c6122e3",
+            "speakerId": "f14c1889-5ba2-40d6-bb42-8f00577b77da",
+            "kind": "SPEECH",
+            "text": "再晚一点，光就跑了。",
+            "balloon": {
+              "x": 0.76,
+              "y": 0.32,
+              "tailX": 0.624,
+              "tailY": 0.53
+            }
+          }
+        ],
+        "letteringPlacement": "BALLOON",
+        "crop": {
+          "x": 0.5,
+          "y": 0.53,
+          "zoom": 1
+        },
+        "sketchIndex": 7
+      }
+    ],
+    "pageTemplates": [
+      "FIVE_SLANT",
+      "THREE_CLOSE"
+    ]
+  }
+]
