@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { NO_SAMPLE_SKETCH, shotOptions, type ComicDraft, type Panel } from '../draft.ts';
+import LetteringEditor from './LetteringEditor.vue';
+import { usesCells } from '../lettering.ts';
 import ComicReadingPanel from './ComicReadingPanel.vue';
 import DialogueEditor from './DialogueEditor.vue';
 import PanelGeneration from './PanelGeneration.vue';
@@ -69,7 +71,9 @@ function goNeighbor(offset: -1 | 1) {
     <div class="storyboard-editor-scroll">
       <div class="script-preview-pane">
         <div class="script-preview">
-          <ComicReadingPanel :draft="draft" :panel="panel" show-fallback-notice />
+          <LetteringEditor v-if="panel.letteringPlacement === 'BALLOON' || usesCells(draft)"
+            :key="panel.id" :draft="draft" :panel="panel" />
+          <ComicReadingPanel v-else :draft="draft" :panel="panel" show-fallback-notice />
           <span class="script-preview-caption">{{ previewCaption(panel) }}</span>
         </div>
       </div>

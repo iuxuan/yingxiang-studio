@@ -152,8 +152,10 @@ func (draft outline) toPanels(input request) ([]project.Panel, error) {
 		if shot.Dialogues == nil || len(shot.Dialogues) > 8 {
 			return nil, fmt.Errorf("panel %d has an invalid dialogue array", i+1)
 		}
+		placement := "BALLOON"
 		panel := project.Panel{
-			ID: uuid.NewString(), Narrative: shot.Narrative, Scene: scene, Shot: shot.Shot,
+			LetteringPlacement: &placement,
+			ID:                 uuid.NewString(), Narrative: shot.Narrative, Scene: scene, Shot: shot.Shot,
 			Angle: shot.Angle, Action: shot.Action, Emotion: shot.Emotion, Continuity: shot.Continuity,
 			SketchIndex: project.NoSampleSketch, Dialogues: make([]project.Dialogue, 0, len(shot.Dialogues)),
 		}

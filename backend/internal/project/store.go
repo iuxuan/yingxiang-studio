@@ -53,6 +53,7 @@ func anchorImageKey(owner, projectID, imageID string) string {
 func panelImageKey(owner, imageID, ext string) string {
 	return path.Join(storage.NamespacePanelImages, owner, imageID+ext)
 }
+
 type Summary struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
@@ -112,6 +113,7 @@ func read(ctx context.Context, tx pgx.Tx, owner, id string) (Draft, error) {
 	d.Format = meta.Format
 	d.Direction = meta.Direction
 	d.Anchors = meta.Anchors
+	d.PageTemplates = meta.PageTemplates
 	d.Characters = []Character{}
 	d.Panels = []Panel{}
 	rows, err := tx.Query(ctx, `SELECT content FROM comic_character WHERE project_id=$1 ORDER BY position`, id)
@@ -195,13 +197,14 @@ func contents(ctx context.Context, tx pgx.Tx, d Draft) error {
 }
 func settings(d Draft) []byte {
 	data, _ := json.Marshal(struct {
-		StoryBrief   string             `json:"storyBrief"`
-		SamplePreset string             `json:"samplePreset,omitempty"`
-		StylePreset  string             `json:"stylePreset"`
-		Format       string             `json:"format"`
-		Direction    string             `json:"direction"`
-		Anchors      []GenerationAnchor `json:"anchors,omitempty"`
-	}{d.StoryBrief, d.SamplePreset, d.StylePreset, d.Format, d.Direction, d.Anchors})
+		StoryBrief    string             `json:"storyBrief"`
+		SamplePreset  string             `json:"samplePreset,omitempty"`
+		StylePreset   string             `json:"stylePreset"`
+		Format        string             `json:"format"`
+		Direction     string             `json:"direction"`
+		Anchors       []GenerationAnchor `json:"anchors,omitempty"`
+		PageTemplates []string           `json:"pageTemplates,omitempty"`
+	}{d.StoryBrief, d.SamplePreset, d.StylePreset, d.Format, d.Direction, d.Anchors, d.PageTemplates})
 	return data
 }
 func (s Store) Save(ctx context.Context, owner string, d Draft, create bool) (Draft, error) {

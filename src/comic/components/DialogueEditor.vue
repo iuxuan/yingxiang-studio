@@ -14,9 +14,11 @@ import {
   type LetteringPlacement,
   type Panel,
 } from '../draft.ts';
+import { usesCells, useBalloons } from '../lettering.ts';
 import Icon from './WorkbenchIcon.vue';
 
 const props = defineProps<{ draft: ComicDraft; panel: Panel }>();
+const options = [{ id: 'BALLOON', name: '画内气泡' }, ...letteringPlacements] as const;
 const uid = useId();
 const addButton = ref<HTMLButtonElement | null>(null);
 const rowContainer = ref<HTMLElement | null>(null);
@@ -98,9 +100,10 @@ function unassignedSpeakerLabel(kind: string) {
 
     <fieldset class="lettering-placement-group">
       <legend>本格文字位置</legend>
-      <div class="lettering-placement-options">
+      <p v-if="usesCells(draft)">分格页的文字固定使用画内气泡</p>
+      <div v-else class="lettering-placement-options">
         <label
-          v-for="option in letteringPlacements"
+          v-for="option in options"
           :key="option.id"
           :for="`${uid}-placement-${option.id}`"
           class="placement-option"
@@ -117,6 +120,8 @@ function unassignedSpeakerLabel(kind: string) {
           <span>{{ option.name }}</span>
         </label>
       </div>
+      <button v-if="draft.panels.some(p => p.letteringPlacement !== 'BALLOON')" type="button"
+        class="wb-button" @click="useBalloons(draft)">整篇改用画内气泡</button>
     </fieldset>
 
     <p v-if="!panel.dialogues.length" class="dialogue-empty">

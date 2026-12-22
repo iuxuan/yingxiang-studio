@@ -1,5 +1,6 @@
-import { campusAssets } from './campusSample.ts';
-import { NO_SAMPLE_SKETCH, panelArtIndex, type ComicDraft, type Panel } from './draft.ts';
+import { COMIC_FONT_FAMILY, layoutStripBalloons, layoutTemplatePages, type LayoutBalloon } from './comicLayout.ts';
+import { artSources, artRegion, artSize, baselineY, cellBorder, folio, lineY, measureText, placeholder, type ComicLayoutPage } from './comicRender.ts';
+import { panelLetteringPlacement, type ComicDraft } from './draft.ts';
 import {
   clampArtRatio,
   defaultPanelArtRatio,
@@ -43,8 +44,6 @@ interface LoadedArtwork {
   sy: number;
   sw: number;
   sh: number;
-  ratio: number;
-  failed: boolean;
 }
 
 function loadImageFromURL(url: string): Promise<HTMLImageElement> {
@@ -78,72 +77,26 @@ async function loadPanelArtworks(
   let atlasPromise: Promise<HTMLImageElement> | null = null;
   let missingImageCount = 0;
 
-  const loadAtlas = () => {
-    if (!atlasPromise) {
-      const atlasURL = draft.samplePreset ? campusAssets[draft.samplePreset].atlas : '/assets/comic/demo-atlas.png';
-      atlasPromise = loadImageFromURL(atlasURL);
-    }
-    return atlasPromise;
-  };
-
-  await Promise.all(
-    draft.panels.map(async (panel: Panel) => {
-      const artIndex = panelArtIndex(panel);
-      if (panel.generatedImage && accountId) {
-        try {
-          const url = `/api/panel-images/${accountId}/${panel.generatedImage.id}`;
-          const img = await fetchImageFromAPI(url);
-          const ratio = clampArtRatio(img.naturalWidth, img.naturalHeight);
-          artworks.set(panel.id, {
-            image: img,
-            sx: 0,
-            sy: 0,
-            sw: img.naturalWidth,
-            sh: img.naturalHeight,
-            ratio,
-            failed: false,
-          });
-          ratios.set(panel.id, ratio);
-          return;
-        } catch {
-          missingImageCount++;
-          if (artIndex === NO_SAMPLE_SKETCH) {
-            artworks.set(panel.id, null);
-            ratios.set(panel.id, defaultPanelArtRatio(panel));
-            return;
-          }
-        }
-      }
-
-      if (artIndex === NO_SAMPLE_SKETCH) {
-        artworks.set(panel.id, null);
-        ratios.set(panel.id, defaultPanelArtRatio(panel));
-        return;
-      }
-
+  await Promise.all(draft.panels.map(async panel => {
+    const sources = artSources(draft, panel, accountId);
+    for (const { url, tile } of sources) {
       try {
-        const atlas = await loadAtlas();
-        const col = artIndex % 4;
-        const row = Math.floor(artIndex / 4);
-        const tileW = atlas.naturalWidth / 4;
-        const tileH = atlas.naturalHeight / 4;
-        artworks.set(panel.id, {
-          image: atlas,
-          sx: col * tileW,
-          sy: row * tileH,
-          sw: tileW,
-          sh: tileH,
-          ratio: 1,
-          failed: false,
-        });
-        ratios.set(panel.id, 1);
+        const image = tile === undefined
+          ? await fetchImageFromAPI(url)
+          : await (atlasPromise ??= loadImageFromURL(url));
+        const region = artRegion(tile, image.naturalWidth, image.naturalHeight);
+        artworks.set(panel.id, { image, ...region });
+        const legacyRatio = tile === undefined ? clampArtRatio(region.sw, region.sh) : 1;
+        ratios.set(panel.id, panelLetteringPlacement(panel) === 'BALLOON' ? region.sw / region.sh : legacyRatio);
+        return;
       } catch {
         missingImageCount++;
-        artworks.set(panel.id, null);
-        ratios.set(panel.id, 1);
       }
-    }),
-  );
+    }
+    artworks.set(panel.id, null);
+    const legacyAtlas = panelLetteringPlacement(panel) !== 'BALLOON' && sources.some(s => s.tile !== undefined);
+    ratios.set(panel.id, legacyAtlas ? 1 : defaultPanelArtRatio(panel));
+  }));
 
   return { artworks, ratios, missingImageCount };
 }
@@ -228,6 +181,63 @@ function paintBalloon(ctx: CanvasRenderingContext2D, balloon: ExportBalloonLayou
   ctx.restore();
 }
 
+function paintBalloons(ctx: CanvasRenderingContext2D, balloons: LayoutBalloon[]) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineWidth = 4.5;
+  ctx.strokeStyle = 'black';
+  for (const b of balloons) {
+    const path = new Path2D(b.path);
+    const inner = b.shape === 'INNER';
+    ctx.fillStyle = inner ? 'black' : 'white';
+    ctx.fill(path);
+    ctx.stroke(path);
+    ctx.fillStyle = inner ? 'white' : 'black';
+    ctx.font = `700 ${b.fontSize}px ${COMIC_FONT_FAMILY}`;
+    b.lines.forEach((line, i) => ctx.fillText(line, b.x, lineY(b, i)));
+  }
+  ctx.restore();
+}
+
+function paintTemplate(ctx: CanvasRenderingContext2D, page: ComicLayoutPage, number: number,
+  artworks: ReadonlyMap<string, LoadedArtwork | null>) {
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = '#111';
+  for (const cell of page.cells) {
+    const { panel, points, image, box } = cell;
+    const art = artworks.get(panel.id);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(points[0]!.x, points[0]!.y);
+    for (const p of points.slice(1)) ctx.lineTo(p.x, p.y);
+    ctx.closePath();
+    ctx.clip();
+    if (art) {
+      ctx.drawImage(art.image, art.sx, art.sy, art.sw, art.sh, image.x, image.y, image.width, image.height);
+    } else {
+      ctx.fillStyle = '#f0eeeb';
+      ctx.fillRect(box.x, box.y, box.width, box.height);
+      ctx.fillStyle = '#55514c';
+      ctx.font = `30px ${COMIC_FONT_FAMILY}`;
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(placeholder(panel), box.x + box.width / 2, baselineY(box.y + box.height / 2, 30));
+    }
+    ctx.restore();
+    ctx.lineWidth = 5;
+    const border = cellBorder(cell);
+    if (border) ctx.stroke(new Path2D(border));
+  }
+  ctx.lineWidth = 2;
+  ctx.font = `20px ${COMIC_FONT_FAMILY}`;
+  ctx.fillStyle = 'white';
+  for (const { text, x, y } of folio(page, number)) {
+    ctx.strokeText(text, x, y);
+    ctx.fillText(text, x, y);
+  }
+  paintBalloons(ctx, page.balloons);
+}
+
 function paintPanel(
   ctx: CanvasRenderingContext2D,
   layout: ExportPanelLayout,
@@ -261,16 +271,28 @@ function paintPanel(
     ctx.fillStyle = '#f0eeeb';
     ctx.fillRect(artBox.x, artBox.y, artBox.width, artBox.height);
     ctx.fillStyle = '#55514c';
-    ctx.font = `400 15px ${EXPORT_BODY_FONT_FAMILY}`;
+    ctx.font = layout.effectivePlacement === 'BALLOON'
+      ? `${30 * artBox.width / 760}px ${COMIC_FONT_FAMILY}`
+      : `400 15px ${EXPORT_BODY_FONT_FAMILY}`;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = layout.effectivePlacement === 'BALLOON' ? 'alphabetic' : 'middle';
+    const center = artBox.y + artBox.height / 2;
     ctx.fillText(
-      layout.panel.generatedImage ? '图片不可用' : '待绘制',
+      layout.effectivePlacement === 'BALLOON' ? placeholder(layout.panel) : (layout.panel.generatedImage ? '图片不可用' : '待绘制'),
       artBox.x + artBox.width / 2,
-      artBox.y + artBox.height / 2,
+      layout.effectivePlacement === 'BALLOON' ? baselineY(center, 30 * artBox.width / 760) : center,
     );
   }
   ctx.restore();
+
+  if (layout.effectivePlacement === 'BALLOON') {
+    const size = artSize(layout.panel, artwork);
+    ctx.save();
+    ctx.translate(artBox.x, artBox.y);
+    ctx.scale(artBox.width / 760, artBox.width / 760);
+    paintBalloons(ctx, layoutStripBalloons(layout.panel, size, 760, measureText));
+    ctx.restore();
+  }
 
   // Lettering container & balloons
   if (layout.letteringBox && layout.balloons.length > 0) {
@@ -309,6 +331,7 @@ function paintDocument(
   canvas: HTMLCanvasElement,
   doc: ExportDocumentLayout,
   artworks: ReadonlyMap<string, LoadedArtwork | null>,
+  template?: ComicLayoutPage,
 ) {
   canvas.width = Math.round(doc.width * doc.scale);
   canvas.height = Math.round(doc.height * doc.scale);
@@ -321,6 +344,12 @@ function paintDocument(
   // Page paper background
   ctx.fillStyle = doc.background;
   ctx.fillRect(0, 0, doc.width, doc.height);
+
+  if (template) {
+    paintTemplate(ctx, template, doc.pageNumber, artworks);
+    ctx.restore();
+    return;
+  }
 
   // Header
   if (doc.preset === 'KR_STRIP') {
@@ -419,14 +448,9 @@ export async function renderComicCanvases(
 
   const { artworks, ratios, missingImageCount } = await loadPanelArtworks(draft, accountId);
 
-  const probeCanvas = document.createElement('canvas');
-  const probeCtx = probeCanvas.getContext('2d');
-  if (!probeCtx) throw new Error('浏览器当前不支持 Canvas 2D 导出。');
-
-  const measureText = (segment: string, font: string) => {
-    probeCtx.font = font;
-    return probeCtx.measureText(segment).width;
-  };
+  const templates = preset !== 'KR_STRIP' && draft.pageTemplates
+    ? layoutTemplatePages(draft, preset, draft.panels.map(p => artSize(p, artworks.get(p.id))), measureText)
+    : [];
 
   const docs =
     preset === 'KR_STRIP'
@@ -435,7 +459,7 @@ export async function renderComicCanvases(
 
   const items: RenderedComicCanvas[] = docs.map(doc => {
     const canvas = document.createElement('canvas');
-    paintDocument(canvas, doc, artworks);
+    paintDocument(canvas, doc, artworks, templates[doc.pageNumber - 1]);
     return { doc, canvas };
   });
 

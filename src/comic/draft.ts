@@ -1,3 +1,4 @@
+import { validPageTemplates, type PageTemplateId } from './pageTemplates.ts';
 import fixture from '../../docs/examples/eight-panel-storyboard.json' with { type: 'json' };
 
 import { createCampusSampleDraft } from './campusSample.ts';
@@ -53,12 +54,16 @@ export const letteringPlacements = [
   { id: 'OVERLAY_TOP', name: '画内顶部', note: '叠放画面顶部，过高或溢出自动退到画外下方' },
   { id: 'OVERLAY_BOTTOM', name: '画内底部', note: '叠放画面底部，过高或溢出自动退到画外下方' },
 ] as const;
-export type LetteringPlacement = typeof letteringPlacements[number]['id'];
+export type LetteringPlacement = typeof letteringPlacements[number]['id'] | 'BALLOON';
 export const DEFAULT_LETTERING_PLACEMENT: LetteringPlacement = 'BELOW';
 export function panelLetteringPlacement(panel: Pick<Panel, 'letteringPlacement'>): LetteringPlacement {
   return panel.letteringPlacement ?? DEFAULT_LETTERING_PLACEMENT;
 }
-export interface Dialogue { id: string; speakerId: string | null; kind: string; text: string }
+const shapes = ['ELLIPSE', 'BOX', 'SHOUT', 'INNER'] as const;
+export type BalloonShape = typeof shapes[number];
+export interface Balloon { x: number; y: number; tailX?: number; tailY?: number; shape?: BalloonShape }
+export interface Crop { x: number; y: number; zoom: number }
+export interface Dialogue { balloon?: Balloon; id: string; speakerId: string | null; kind: string; text: string }
 export function dialogueLabel(dialogue: Pick<Dialogue, 'kind' | 'speakerId'>, characters: readonly Pick<Character, 'id' | 'name'>[]): string {
   const speaker = characters.find(person => person.id === dialogue.speakerId)?.name.trim();
   if (dialogue.kind === 'SFX') return speaker ? `音效 · ${speaker}` : '音效';
@@ -98,6 +103,7 @@ export function generationAnchorURL(account: string, project: string, image: str
 export interface GeneratedImage { id: string; source: 'mock' | 'ark' | 'upload'; references?: ReferenceSelection[]; anchors?: AnchorSnapshot[] }
 export interface PanelOutfit { characterId: string; costume: string }
 export interface Panel {
+  crop?: Crop;
   id: string; narrative: string; scene: string; shot: string; angle: string; action: string;
   emotion: string; characterIds: string[]; continuity: string; dialogues: Dialogue[]; letteringPlacement?: LetteringPlacement; sketchIndex: number; generatedImage?: GeneratedImage; outfits?: PanelOutfit[]; referenceView?: ReferenceView; anchorReferences?: AnchorSelection[];
   previousImage?: GeneratedImage;
@@ -107,6 +113,7 @@ export function panelArtIndex(panel: Panel) {
 }
 
 export interface ComicDraft {
+  pageTemplates?: PageTemplateId[];
   schemaVersion: 1; id: string; title: string; storyBrief: string; version: number; updatedAt: string;
   samplePreset?: 'campus-club' | 'campus-club-3d';
   stylePreset: StylePreset; format: 'VERTICAL_STRIP' | 'PAGED';
@@ -219,9 +226,27 @@ function validGeneratedImage(asset: GeneratedImage | undefined, characters: Char
   });
 }
 
+function inRange(n: number, min: number, max: number) {
+  return Number.isFinite(n) && n >= min && n <= max;
+}
+
+function validBalloon(b?: Balloon) {
+  return b === undefined || (!!b && Object.keys(b).every(k => ['x', 'y', 'tailX', 'tailY', 'shape'].includes(k))
+    && inRange(b.x, -0.5, 1.5) && inRange(b.y, -0.5, 1.5)
+    && (b.shape === undefined || shapes.includes(b.shape))
+    && (b.tailX === undefined ? b.tailY === undefined
+      : b.tailY !== undefined && inRange(b.tailX, -0.5, 1.5) && inRange(b.tailY, -0.5, 1.5)));
+}
+
+function validCrop(c?: Crop) {
+  return c === undefined || (!!c && Object.keys(c).every(k => ['x', 'y', 'zoom'].includes(k))
+    && inRange(c.x, 0, 1) && inRange(c.y, 0, 1) && inRange(c.zoom, 1, 4));
+}
+
 export function isDraft(value: unknown): value is ComicDraft {
   if (!matchesShape(value, template)) return false;
   const draft = value as ComicDraft;
+  if (draft.pageTemplates !== undefined && !validPageTemplates(draft.pageTemplates)) return false;
   if (draft.schemaVersion !== 1 || !Number.isSafeInteger(draft.version) || draft.version < 1 || !Number.isFinite(Date.parse(draft.updatedAt))) return false;
   if (draft.samplePreset !== undefined && !['campus-club', 'campus-club-3d'].includes(draft.samplePreset)) return false;
   if (!styleOptions.some(style => style.id === draft.stylePreset) || !['VERTICAL_STRIP', 'PAGED'].includes(draft.format)) return false;
@@ -243,7 +268,8 @@ export function isDraft(value: unknown): value is ComicDraft {
       && (c.details === undefined || (c.details !== null && typeof c.details === 'object'
         && Object.entries({ age: 20, gender: 20, occupation: 80, summary: 120, backstory: 1200, notes: 1200 }).every(([key, max]) => typeof c.details![key as keyof CharacterDetails] === 'string' && c.details![key as keyof CharacterDetails].length <= max))))
     && draft.panels.every(p => shotOptions.some(s => s.id === p.shot) && Number.isInteger(p.sketchIndex) && p.sketchIndex >= NO_SAMPLE_SKETCH && p.sketchIndex < 8
-      && (p.letteringPlacement === undefined || letteringPlacements.some(item => item.id === p.letteringPlacement))
+      && validCrop(p.crop)
+      && (p.letteringPlacement === undefined || p.letteringPlacement === 'BALLOON' || letteringPlacements.some(item => item.id === p.letteringPlacement))
       && (p.referenceView === undefined || referenceViews.some(view => view.id === p.referenceView))
       && validGeneratedImage(p.generatedImage, draft.characters)
       && (p.previousImage === undefined || (!!p.generatedImage && validGeneratedImage(p.previousImage, draft.characters)
@@ -260,7 +286,7 @@ export function isDraft(value: unknown): value is ComicDraft {
         && new Set(p.outfits.map(outfit => outfit.characterId)).size === p.outfits.length))
       && p.characterIds.length > 0 && new Set(p.characterIds).size === p.characterIds.length && p.characterIds.every(id => characterIds.has(id))
       && [p.narrative, p.scene, p.angle, p.action, p.emotion, p.continuity].every(text => text.length <= 1000)
-      && p.dialogues.length <= 8 && p.dialogues.every(d => ['NARRATION', 'SPEECH', 'SFX'].includes(d.kind) && d.text.length <= 500
+      && p.dialogues.length <= 8 && p.dialogues.every(d => validBalloon(d.balloon) && ['NARRATION', 'SPEECH', 'SFX'].includes(d.kind) && d.text.length <= 500
         && (d.speakerId === null || p.characterIds.includes(d.speakerId))));
 }
 
